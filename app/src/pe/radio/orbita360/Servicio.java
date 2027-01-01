@@ -156,7 +156,9 @@ public final class Servicio extends Service implements SensorEventListener {
         if (pendiente >= 0) { p.ir(pendiente); pendiente = -1; }
         p.estado();
     }
-    void desconectar(Pantalla p) { if (pantalla == p) { pantalla = null; if (camara != null) camara.mostrar(false); ui.removeCallbacks(alFondo); porLento = false; if (lento) { descartado = true; motivo = queToca(); } } }
+    /** Se abrió una ventana de ajustes encima: al volver sigue todo igual. */
+    void pausar(Pantalla p) { if (pantalla == p) { pantalla = null; if (camara != null) camara.mostrar(false); } }
+    void desconectar(Pantalla p) { if (pantalla == p) { pantalla = null; if (camara != null) camara.mostrar(false); ui.removeCallbacks(alFondo); porLento = false; if (lento) { descartado = true; motivo = queToca(); Registro.anotar("la persona la quitó yendo despacio: no vuelve hasta pasar de " + aj.num("lento_rearma") + " km/h"); } } }
     /** La persona tocó algo: la pantalla ya no se cierra sola al terminar la maniobra. */
     void tocada() { abiertaPorCarro = false; ui.removeCallbacks(alFondo); }
 
@@ -208,6 +210,7 @@ public final class Servicio extends Service implements SensorEventListener {
         boolean si = e == 1;
         if (si == contacto) return;
         contacto = si;
+        if (!si) descartado = lento = false;
         ui.removeCallbacks(abrirLuego);
         if (si) ui.postDelayed(abrirLuego, aj.num("espera_camara") * 1000L);
         else { if (grabador != null) grabador.parar(); if (camara != null) camara.cerrar(); camaraViva = false; camaraError = "Carro apagado"; avisar(); }
@@ -215,13 +218,14 @@ public final class Servicio extends Service implements SensorEventListener {
     private final Runnable abrirLuego = this::abrirCamara;
 
     private static final int LENTO = 100;   // no es un botón: muestra la cámara de adelante
-    /** La persona cerró la cámara yendo despacio: no se le vuelve a abrir hasta que tome velocidad o pase por P. */
+    /** La persona quitó la cámara yendo despacio: no se le vuelve a abrir hasta pasar de `lento_rearma` (30 km/h) o apagar el carro. Regla del dueño: aunque suba a 15 y vuelva a bajar, no. */
     boolean descartado;
 
     /** Abre por debajo de una velocidad y se va recién al pasar otra más alta: así no aparece y desaparece en el tráfico. */
     private void medirLento() {
         boolean avanza = "D".equals(auto.marcha) || "S".equals(auto.marcha);
-        if (!aj.si("abrir_lento") || "P".equals(auto.marcha) || auto.velocidad > aj.num("lento_cierra")) lento = descartado = false;
+        if (!aj.si("abrir_lento") || auto.velocidad > aj.num("lento_rearma")) descartado = false;
+        if (!aj.si("abrir_lento") || "P".equals(auto.marcha) || auto.velocidad > aj.num("lento_cierra")) lento = false;
         else if (avanza && auto.sabeMarcha && auto.sabeVelocidad && auto.velocidad < aj.num("lento_abre")) lento = true;
     }
 
@@ -256,7 +260,7 @@ public final class Servicio extends Service implements SensorEventListener {
         if (motivo == antes) return;
         ui.removeCallbacks(alFondo);
         if (motivo >= 0) {
-            int b = motivo == Vistas.ROTAR || motivo == LENTO ? Vistas.ADELANTE : motivo;
+            int b = motivo == Vistas.ROTAR || motivo == LENTO ? Vistas.ADELANTE : motivo == Vistas.ANCHO_B ? Vistas.ATRAS : motivo;   // con las luces de emergencia importa quién viene atrás
             if (motivo == LENTO) porLento = true;
             if (pantalla != null) { if (motivo != LENTO || antes >= 0) pantalla.ir(b); return; }
             if (!puedeAbrir(motivo)) return;

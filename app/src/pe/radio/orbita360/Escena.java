@@ -165,7 +165,9 @@ public final class Escena {
         GLES30.glClearColor(0, 0, 0, 1);
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
         GLES30.glEnable(GLES30.GL_SCISSOR_TEST);
+        cajas = 0;
         repartir(puesta);
+        dondeCarro = Arrays.copyOf(caja, cajas * 4);
         GLES30.glDisable(GLES30.GL_SCISSOR_TEST);
         GLES30.glDisable(GLES30.GL_BLEND);
         GLES30.glViewport(0, 0, w, h);
@@ -410,9 +412,29 @@ public final class Escena {
     /** Espera a que la tarjeta termine de verdad: se le pide un punto de lo dibujado. */
     private void espera() { punto.clear(); GLES30.glReadPixels(ancho / 6, alto / 2, 1, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, punto); GLES30.glFinish(); }
 
+    private final float[] caja = new float[12], esquina = new float[4], punta = new float[4];
+    private int cajas;
+    private volatile float[] dondeCarro = new float[0];
+    /** ¿Ahí está dibujado el carro? `x`, `y`: de 0 a 1, desde arriba a la izquierda. */
+    boolean enCarro(float x, float y) {
+        float[] c = dondeCarro;
+        for (int i = 0; i + 3 < c.length; i += 4) if (x >= c[i] && x <= c[i + 2] && y >= c[i + 1] && y <= c[i + 3]) return true;
+        return false;
+    }
+
     private final float[] pvCarro = new float[16], ojoCarro = new float[3];
     private void ponerCarro(float x, float y, float z) {
         if (!conCarro) return;
+        // dónde queda el carro en la pantalla, para saber si lo tocaron
+        float x0 = 9, y0 = 9, x1 = -9, y1 = -9;
+        for (int i = 0; i < 8; i++) {
+            esquina[0] = (i & 1) == 0 ? -.95f : .95f; esquina[1] = (i & 2) == 0 ? -2.6f : 2.35f; esquina[2] = (i & 4) == 0 ? 0 : 1.7f; esquina[3] = 1;
+            Matrix.multiplyMV(punta, 0, PV, 0, esquina, 0);
+            if (punta[3] <= 0) continue;
+            float a = punta[0] / punta[3], b = punta[1] / punta[3];
+            x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b);
+        }
+        if (x1 > x0 && cajas < 3) { int k = cajas++ * 4; caja[k] = (px + (x0 + 1) / 2 * pw) / ancho; caja[k + 1] = (1 - y1) / 2; caja[k + 2] = (px + (x1 + 1) / 2 * pw) / ancho; caja[k + 3] = (1 - y0) / 2; }
         Matrix.multiplyMM(pvCarro, 0, PV, 0, AL_MUNDO, 0);
         ojoCarro[0] = y; ojoCarro[1] = z; ojoCarro[2] = x;
         carro.dibujar(pvCarro, ojoCarro, px, pw, ph);

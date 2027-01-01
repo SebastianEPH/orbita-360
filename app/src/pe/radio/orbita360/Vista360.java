@@ -48,8 +48,10 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         modo = aj.si("modo3d") ? 1 : 0;
         FrameLayout r = this;
         GestureDetector g = new GestureDetector(a, new GestureDetector.SimpleOnGestureListener() {
-            @Override public boolean onSingleTapConfirmed(MotionEvent e) { tocar(e.getX(), e.getY()); return true; }
-            @Override public boolean onDoubleTap(MotionEvent e) { if (!Vistas.completa(vista()) && boton != Vistas.ANCHO_B) { entera = !entera; mostrar(); } return true; }
+            // tocar el carro vuelve al inicio desde cualquier vista, sin esperar a ver si es un doble toque
+            @Override public boolean onSingleTapUp(MotionEvent e) { if (visible && escena.enCarro(e.getX() / getWidth(), e.getY() / getHeight())) casa.tocarCarro(); return true; }
+            @Override public boolean onSingleTapConfirmed(MotionEvent e) { if (visible) tocar(e.getX(), e.getY()); return true; }
+            @Override public boolean onDoubleTap(MotionEvent e) { if (visible && !Vistas.completa(vista()) && boton != Vistas.ANCHO_B) { entera = !entera; mostrar(); } return true; }
         });
         setOnTouchListener((v, m) -> { if (Vistas.tresD(vista())) escena.arrastrar(m); g.onTouchEvent(m); return true; });
         rec = texto(17, 0xFFFFFFFF); aviso = texto(18, 0xFFFFFFFF); mirar = texto(18, 0xFFFFFFFF); nombre = texto(20, 0xFFFFFFFF);
@@ -124,12 +126,15 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     private final Runnable finVuelta = () -> { if (dando) { dando = false; mostrar(); } };
 
     /** Deja de verse. La imagen sigue enlazada con el dibujo, lista para la próxima. */
-    public void parar() {
+    public void parar() { parar(true); }
+    /** Se abre una ventana de ajustes encima. */
+    public void pausar() { parar(false); }
+    private void parar(boolean quitada) {
         if (!visible) return;
         visible = false;
         for (Runnable x : new Runnable[]{conectar, finVuelta, reloj, alFondoQuieta}) removeCallbacks(x);
         dando = false;
-        if (unido != null) { unido.desconectar(this); if (unido.imagen != null) unido.imagen.setOnFrameAvailableListener(null); }
+        if (unido != null) { if (quitada) unido.desconectar(this); else unido.pausar(this); if (unido.imagen != null) unido.imagen.setOnFrameAvailableListener(null); }
         revisar();
     }
 
