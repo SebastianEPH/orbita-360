@@ -167,7 +167,8 @@ public final class Menu extends Activity {
         elegir("Al pasar de", null, "cerrar_desde", new int[]{0, 20, 30, 40, 60}, new String[]{"Nunca", "20 km/h", "30 km/h", "40 km/h", "60 km/h"});
         elegir("Si nadie la toca", null, "permanencia", new int[]{0, 1, 5, 10}, new String[]{"Queda abierta", "1 minuto", "5 minutos", "10 minutos"});
         titulo("Grabación");
-        si("Grabar siempre", al.espacio(), "grabar");
+        si("Grabar siempre", "Un video por cámara, los cuatro a la vez · " + al.espacio(), "grabar");
+        elegir("Empezar a grabar", "Después de encender la radio, para que arranque más rápido", "espera_grabar", new int[]{0, 10, 20, 40, 60}, new String[]{"De inmediato", "A los 10 segundos", "A los 20 segundos", "A los 40 segundos", "Al minuto"});
         elegir("Duración de cada video", null, "minutos", new int[]{1, 3, 5, 10}, new String[]{"1 minuto", "3 minutos", "5 minutos", "10 minutos"});
         elegir("Calidad", null, "calidad", new int[]{5, 8, 12}, new String[]{"Normal, 2,2 GB por hora", "Alta, 3,6 GB por hora", "Máxima, 5,4 GB por hora"});
         elegir("Proteger el video si hay un golpe", "Solo si la radio tiene sensor de movimiento", "golpes", new int[]{0, 1, 2, 3}, new String[]{"No", "Golpe fuerte", "Golpe medio", "Golpe suave"});
@@ -206,7 +207,7 @@ public final class Menu extends Activity {
         fila("Versión " + Act.currentVersion(this), null, null);
         fila("Almacenamiento", al.espacio(), null);
         Servicio s = Servicio.yo;
-        fila("Cámara", s == null ? "Apagada" : s.textoEstado() + " · " + s.grabador.ancho + " × " + s.grabador.alto, null);
+        fila("Cámara", s == null ? "Apagada" : s.textoEstado(), null);
         accion("Buscar actualización", null, () -> new Act(this).check());
     }
 

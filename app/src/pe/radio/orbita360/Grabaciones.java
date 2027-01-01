@@ -5,14 +5,8 @@ import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
-import android.graphics.SurfaceTexture;
 import android.graphics.drawable.GradientDrawable;
-import android.media.MediaPlayer;
-import android.opengl.GLES11Ext;
-import android.opengl.GLES30;
-import android.opengl.GLSurfaceView;
 import android.os.Bundle;
-import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.Surface;
@@ -28,15 +22,12 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
-import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import javax.microedition.khronos.egl.EGLConfig;
-import javax.microedition.khronos.opengles.GL10;
 
-/** Videos, videos protegidos y fotos. El video muestra las cuatro cámaras; tocar una la agranda. */
+/** Videos, videos protegidos y fotos. Cada video son cuatro, uno por cámara: se ven juntos, de a uno, o unidos en la vista desde arriba y en 3D, que se arma en el momento. */
 public final class Grabaciones extends Activity {
     private static final int TEXTO = 0xFFF0F3F5, TENUE = 0xFF9AA5AD, AZUL = 0xFF1E8CFF;
     private final String[] GRUPO = {"Videos", "Protegidos", "Fotos"};
@@ -54,7 +45,7 @@ public final class Grabaciones extends Activity {
             TextView t = v instanceof TextView ? (TextView) v : texto("", 20, TEXTO);
             File f = lista.get(i);
             t.setPadding(px(24), px(17), px(24), px(17));
-            t.setText(String.format(Locale.US, "%s   %s   %.0f MB", f.getParentFile().getName(), f.getName().substring(0, Math.min(8, f.getName().length())).replace('-', ':'), f.length() / 1e6));
+            t.setText(String.format(Locale.US, "%s   %s   %.0f MB", f.getParentFile().getName(), f.getName().substring(0, Math.min(8, f.getName().length())).replace('-', ':'), Almacen.tamano(f) / 1e6));
             return t;
         }
     };
@@ -88,16 +79,19 @@ public final class Grabaciones extends Activity {
     private void llenar() {
         lista.clear();
         List<File> f = al.lista(grupo == 2 ? "foto" : "video");
-        if (grupo == 0 && !f.isEmpty() && Servicio.yo != null && Servicio.yo.grabador.estado == Grabador.Estado.GRABANDO) f.remove(0);   // el que se está grabando
-        for (File x : f) if (grupo != 1 || x.getName().endsWith(Almacen.PROTEGIDO)) lista.add(x);
+        if (grupo == 0 && !f.isEmpty() && Servicio.yo != null && Servicio.yo.grabador != null && Servicio.yo.grabador.estado == Grabador.Estado.GRABANDO) f.remove(0);   // el que se está grabando
+        for (File x : f) if (grupo != 1 || Almacen.protegido(x)) lista.add(x);
         vacio.setText(lista.isEmpty() ? grupo == 2 ? "Todavía no hay fotos" : grupo == 1 ? "Ningún video protegido" : "Todavía no hay videos terminados" : "");
         for (int i = 0; i < 3; i++) ((TextView) grupos.getChildAt(i + 1)).setTextColor(i == grupo ? AZUL : TEXTO);
         filas.notifyDataSetChanged();
     }
 
     // ======================= ver =======================
-    private MediaPlayer mp;
-    private Mosaico mosaico;
+    private Reproductor rep;
+    private int vista;
+    private EscenaVista dibujo;
+    private LinearLayout vistas;
+    private static final Object[][] VISTAS = {{"4 cámaras", Vistas.CUATRO}, {"Adelante", Vistas.CAM_DEL}, {"Atrás", Vistas.CAM_TRA}, {"Izquierda", Vistas.CAM_IZQ}, {"Derecha", Vistas.CAM_DER}, {"Desde arriba", Vistas.ARRIBA_GIRADA}, {"3D", Vistas.RONDA_ADELANTE}};
     private SeekBar barra;
     private TextView pausa, tiempo;
 
@@ -117,19 +111,34 @@ public final class Grabaciones extends Activity {
             visor.addView(m, -1, -1);
             b.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         } else {
-            mosaico = new Mosaico(s -> runOnUiThread(() -> tocar(f, s)));
-            visor.addView(mosaico, -1, -1);
-            pausa = boton(b, "❚❚", () -> { if (mp != null) { if (mp.isPlaying()) mp.pause(); else mp.start(); pausa.setText(mp.isPlaying() ? "❚❚" : "▶"); } });
+            dibujo = new EscenaVista(this);
+            dibujo.setOnTouchListener((v, e) -> {
+                if (Vistas.tresD(vista)) dibujo.escena.arrastrar(e);
+                else if (e.getActionMasked() == MotionEvent.ACTION_UP) poner(vista != Vistas.CUATRO ? Vistas.CUATRO : (Integer) VISTAS[1 + (e.getY() > v.getHeight() / 2f ? 2 : 0) + (e.getX() > v.getWidth() / 2f ? 1 : 0)][1]);
+                return true;
+            });
+            visor.addView(dibujo, -1, -1);
+            File k = new File(f, "calibracion.json");
+            Calibracion cal = null;
+            try { cal = k.exists() ? new Calibracion(Almacen.leer(k)) : al.cargar(); } catch (Exception e) { Registro.falla("calibración del video", e); }
+            dibujo.escena.calibracion(cal);
+            dibujo.escena.videos(f.isDirectory() ? 4 : 1, s -> runOnUiThread(() -> tocar(f, s)));
+            vistas = new LinearLayout(this);
+            final boolean une = cal != null;
+            for (Object[] q : VISTAS) { int n = (Integer) q[1]; if (!une && (n == Vistas.ARRIBA_GIRADA || n == Vistas.RONDA_ADELANTE)) continue; TextView t = boton(vistas, (String) q[0], () -> poner(n)); t.setTag(n); t.setBackgroundColor(0x80000000); }
+            visor.addView(vistas, new FrameLayout.LayoutParams(-2, px(60), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+            poner(Vistas.CUATRO);
+            pausa = boton(b, "❚❚", () -> andar(rep != null && (!rep.anda() || rep.termino())));
             barra = new SeekBar(this);
             barra.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-                public void onProgressChanged(SeekBar s, int p, boolean yo) { if (yo && mp != null) mp.seekTo(p); }
+                public void onProgressChanged(SeekBar s, int p, boolean yo) { if (yo && rep != null) rep.ir(p * 1000L); }
                 public void onStartTrackingTouch(SeekBar s) { }
                 public void onStopTrackingTouch(SeekBar s) { }
             });
             b.addView(barra, new LinearLayout.LayoutParams(0, px(64), 1));
             tiempo = texto("", 17, TEXTO); b.addView(tiempo);
-            boolean pr = f.getName().endsWith(Almacen.PROTEGIDO);
-            boton(b, pr ? "Quitar protección" : "Proteger", () -> { File n = new File(pr ? f.getPath().replace(Almacen.PROTEGIDO, ".ts") : f.getPath().replace(".ts", Almacen.PROTEGIDO)); boolean si = f.renameTo(n); cerrar(); llenar(); Toast.makeText(this, si ? pr ? "Ya no está protegido" : "Protegido: no se borrará solo" : "No se pudo cambiar", Toast.LENGTH_SHORT).show(); });
+            boolean pr = Almacen.protegido(f);
+            boton(b, pr ? "Quitar protección" : "Proteger", () -> { File n = new File(pr ? f.getPath().replace(Almacen.PROTEGIDO, "") : f.isDirectory() ? f.getPath() + Almacen.PROTEGIDO : f.getPath().replace(".ts", Almacen.PROTEGIDO + ".ts")); boolean si = f.renameTo(n); cerrar(); llenar(); Toast.makeText(this, si ? pr ? "Ya no está protegido" : "Protegido: no se borrará solo" : "No se pudo cambiar", Toast.LENGTH_SHORT).show(); });
         }
         if (puesto + 1 < lista.size()) boton(b, "Anterior", () -> ver(puesto + 1));
         if (puesto > 0) boton(b, "Siguiente", () -> ver(puesto - 1));
@@ -141,75 +150,35 @@ public final class Grabaciones extends Activity {
 
     private TextView boton(LinearLayout b, String s, Runnable r) { TextView t = texto(s, 19, TEXTO); t.setGravity(Gravity.CENTER); t.setPadding(px(18), 0, px(18), 0); t.setMinWidth(px(64)); t.setOnClickListener(v -> r.run()); b.addView(t, -2, px(76)); return t; }
 
-    private void tocar(File f, Surface s) {
-        if (visor == null || mosaico == null) { s.release(); return; }
-        try {
-            mp = new MediaPlayer();
-            mp.setDataSource(f.getPath());
-            mp.setSurface(s);
-            mp.setLooping(false);
-            mp.setOnPreparedListener(m -> { if (m != mp) return; barra.setMax(m.getDuration()); m.start(); barra.post(avance); });
-            mp.setOnCompletionListener(m -> pausa.setText("▶"));
-            mp.setOnErrorListener((m, a, b) -> { if (m == mp) { mp = null; pausa.setText("▶"); tiempo.setText("No se pudo reproducir"); } m.release(); return true; });
-            mp.prepareAsync();
-        } catch (Exception e) { Log.e("Grabaciones", "video", e); Toast.makeText(this, "No se pudo abrir el video", Toast.LENGTH_LONG).show(); }
-        s.release();
+    private void poner(int v) {
+        vista = v;
+        dibujo.escena.ver(v, true);
+        for (int i = 0; i < vistas.getChildCount(); i++) ((TextView) vistas.getChildAt(i)).setTextColor((Integer) vistas.getChildAt(i).getTag() == v ? AZUL : TEXTO);
     }
+
+    private void tocar(File f, Surface[] s) {
+        if (visor == null || dibujo == null) { for (Surface x : s) x.release(); return; }
+        File[] q = new File[s.length];
+        for (int i = 0; i < q.length; i++) q[i] = f.isDirectory() ? new File(f, Grabador.NOMBRE[i]) : f;
+        rep = new Reproductor(q, s, () -> runOnUiThread(() -> tiempo.setText("No se pudo reproducir")));
+        barra.post(avance);
+    }
+
+    private void andar(boolean si) { if (rep == null) return; if (si && rep.termino()) rep.ir(0); rep.andar(si); }
+
     private final Runnable avance = new Runnable() { public void run() {
-        if (mp == null) return;
-        int p = mp.getCurrentPosition() / 1000, d = mp.getDuration() / 1000;
-        barra.setProgress(mp.getCurrentPosition()); tiempo.setText(String.format(Locale.US, "%d:%02d / %d:%02d", p / 60, p % 60, d / 60, d % 60));
-        barra.postDelayed(this, 400);
+        if (rep == null) return;
+        if (rep.duracion > 0) {
+            int y = (int) (rep.posicion() / 1000), d = (int) (rep.duracion / 1000);
+            barra.setMax(d); barra.setProgress(y); tiempo.setText(String.format(Locale.US, "%d:%02d / %d:%02d", y / 60000, y / 1000 % 60, d / 60000, d / 1000 % 60));
+            pausa.setText(rep.anda() && !rep.termino() ? "❚❚" : "▶");
+        }
+        barra.postDelayed(this, 300);
     } };
 
     private void cerrar() {
-        if (mp != null) { mp.release(); mp = null; }
-        if (mosaico != null) { mosaico.onPause(); mosaico = null; }
+        if (rep != null) { rep.cerrar(); rep = null; }
+        if (dibujo != null) { dibujo.onPause(); dibujo = null; }
         if (visor != null) { raiz.removeView(visor); visor = null; }
-    }
-
-    /** El video apilado, repartido en cuatro cuadros. */
-    private final class Mosaico extends GLSurfaceView implements GLSurfaceView.Renderer {
-        private final java.util.function.Consumer<Surface> lista;
-        private SurfaceTexture t;
-        private int prog, tex, w, h;
-        private volatile boolean hay;
-        private volatile int sola = -1;
-        private final float[] st = new float[16];
-        private final FloatBuffer q = Gl.floats(new float[]{0, 0, 1, 0, 0, 1, 1, 1}, 8);
-
-        Mosaico(java.util.function.Consumer<Surface> lista) { super(Grabaciones.this); this.lista = lista; setEGLContextClientVersion(3); setRenderer(this); setRenderMode(RENDERMODE_WHEN_DIRTY); }
-
-        @Override public boolean onTouchEvent(MotionEvent e) {
-            if (e.getActionMasked() == MotionEvent.ACTION_UP) { sola = sola >= 0 ? -1 : (e.getY() > getHeight() / 2f ? 2 : 0) + (e.getX() > getWidth() / 2f ? 1 : 0); requestRender(); }
-            return true;
-        }
-        @Override public void onSurfaceCreated(GL10 g, EGLConfig c) {
-            Gl.nuevoContexto();
-            prog = Gl.programa("#version 100\nattribute vec2 p;uniform vec4 f;uniform mat4 st;varying vec2 t;void main(){t=(st*vec4(p.x,1.-(f.x+p.y*f.y),0.,1.)).xy;gl_Position=vec4(p.x*2.-1.,1.-p.y*2.,0.,1.);}",
-                    "#version 100\n#extension GL_OES_EGL_image_external : require\nprecision mediump float;varying vec2 t;uniform samplerExternalOES s;void main(){gl_FragColor=texture2D(s,t);}");
-            int[] n = new int[1];
-            GLES30.glGenTextures(1, n, 0); tex = n[0];
-            t = new SurfaceTexture(tex);
-            t.setOnFrameAvailableListener(x -> { hay = true; requestRender(); });
-            lista.accept(new Surface(t));
-        }
-        @Override public void onSurfaceChanged(GL10 g, int w, int h) { this.w = w; this.h = h; }
-        @Override public void onDrawFrame(GL10 g) {
-            GLES30.glViewport(0, 0, w, h); GLES30.glClearColor(0, 0, 0, 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT);
-            if (hay) { hay = false; t.updateTexImage(); t.getTransformMatrix(st); }
-            if (t.getTimestamp() == 0) return;
-            GLES30.glUseProgram(prog);
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE0); GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex);
-            GLES30.glUniformMatrix4fv(Gl.u(prog, "st"), 1, false, st, 0);
-            GLES30.glEnableVertexAttribArray(0); GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 0, q);
-            int a = Math.min(w, h * 16 / 9), b = a * 9 / 16, x = (w - a) / 2, y = (h - b) / 2, s = sola;
-            for (int k = 0; k < 4; k++) {
-                if (s >= 0 && s != k) continue;
-                GLES30.glUniform4f(Gl.u(prog, "f"), (Calibracion.FRANJA[k] + .002f) / 4f, .249f, 0, 0);
-                if (s >= 0) GLES30.glViewport(x, y, a, b); else GLES30.glViewport(x + k % 2 * (a / 2), y + (1 - k / 2) * (b / 2), a / 2 - 2, b / 2 - 2);
-                GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
-            }
-        }
     }
 }

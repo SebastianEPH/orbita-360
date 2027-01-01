@@ -12,13 +12,13 @@ final class Ts implements Closeable {
     private final BufferedOutputStream o;
     private final byte[] p = new byte[188];
     private final int[] cuenta = new int[3];
-    private long base = -1;
+    private final long base;
 
-    Ts(File f) throws IOException { o = new BufferedOutputStream(new FileOutputStream(f), 1 << 18); }
+    /** `inicio`: el momento que cuenta como cero, el mismo para las cuatro cámaras. */
+    Ts(File f, long inicio) throws IOException { base = inicio; o = new BufferedOutputStream(new FileOutputStream(f), 1 << 18); }
 
     /** Un cuadro completo, con sus cabeceras delante si es clave. `us`: su momento en microsegundos. */
     void cuadro(byte[] d, int n, long us, boolean clave) throws IOException {
-        if (base < 0) base = us;
         long t = (us - base) * 9 / 100 + 63000;
         if (clave) { o.flush(); tabla(0, new byte[]{0, 0, (byte) 0xB0, 13, 0, 1, (byte) 0xC1, 0, 0, 0, 1, (byte) (0xE0 | PMT >> 8), (byte) PMT}, 0);
             tabla(PMT, new byte[]{0, 2, (byte) 0xB0, 18, 0, 1, (byte) 0xC1, 0, 0, (byte) (0xE0 | VIDEO >> 8), (byte) VIDEO, (byte) 0xF0, 0, 0x1B, (byte) (0xE0 | VIDEO >> 8), (byte) VIDEO, (byte) 0xF0, 0}, 1); }

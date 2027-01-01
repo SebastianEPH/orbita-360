@@ -50,6 +50,11 @@ public final class Escena {
     private SurfaceTexture tex;
     private int texId;
     private boolean unida;
+    // ---- cuando la imagen sale de videos guardados: uno por cámara, o uno solo con las cuatro apiladas ----
+    private SurfaceTexture[] video;
+    private int[] texVideo;
+    private boolean[] llego;
+    private final float[][] stVideo = new float[4][16];
     private volatile boolean hayCuadro;
     private volatile long ultimo;
     private final float[] st = new float[16];
@@ -80,6 +85,45 @@ public final class Escena {
     // ======================= órdenes =======================
     void camara(SurfaceTexture t) { queueEvent(() -> { if (tex != t) { soltar(); tex = t; } ultimo = 0; vieja = hayCuadro = true; requestRender(); }); }
     private boolean vieja;   // el cuadro que quedó guardado de la vez anterior: se saca para dar paso a los nuevos, pero no se muestra
+    /** Para reproducir: crea `n` entradas de video (4 o 1) y las entrega ya listas. Sin guías, que son del momento de manejar. */
+    void videos(int n, java.util.function.Consumer<android.view.Surface[]> listas) {
+        guiasDel = guiasTra = false;
+        // se crean al dibujar el primer cuadro: antes todavía no existe dónde, y las cuatro quedarían con el mismo número
+        alDibujar = () -> {
+            texVideo = new int[n]; video = new SurfaceTexture[n]; llego = new boolean[n]; ultimo = 0;
+            GLES30.glGenTextures(n, texVideo, 0);
+            android.view.Surface[] s = new android.view.Surface[n];
+            for (int i = 0; i < n; i++) {
+                final int k = i;
+                GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texVideo[i]);
+                for (int q : new int[]{GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_TEXTURE_MAG_FILTER}) GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, q, GLES30.GL_LINEAR);
+                for (int q : new int[]{GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_TEXTURE_WRAP_T}) GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, q, GLES30.GL_CLAMP_TO_EDGE);
+                video[i] = new SurfaceTexture(texVideo[i]);
+                video[i].setOnFrameAvailableListener(x -> queueEvent(() -> { if (llego != null && k < llego.length) { llego[k] = true; requestRender(); } }));
+                s[i] = new android.view.Surface(video[i]);
+            }
+            listas.accept(s);
+        };
+        requestRender();
+    }
+    private volatile Runnable alDibujar;
+
+    private void recibirVideos(long t) {
+        boolean todos = true;
+        for (int i = 0; i < video.length; i++) {
+            if (llego[i]) { llego[i] = false; GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + 2 + i); video[i].updateTexImage(); video[i].getTransformMatrix(stVideo[i]); }
+            todos &= video[i].getTimestamp() != 0;
+        }
+        if (todos) ultimo = t;
+        if (video.length == 4 && todos) for (int k = 0; k < 4; k++) {
+            // las mallas apuntan a la imagen apilada: aquí cada cámara es un video entero
+            Matrix.setIdentityM(pasa, 0); pasa[5] = 4; pasa[13] = Calibracion.FRANJA[k] - 3;
+            Matrix.multiplyMM(stCam[k], 0, stVideo[k], 0, pasa, 0);
+        }
+    }
+    private final float[] pasa = new float[16];
+    private final float[][] stCam = new float[4][16];
+
     public boolean alaDerecha() { return aveDerecha; }
     /** Ya hay imagen de la cámara para mostrar. */
     public boolean conImagen() { return ultimo != 0; }
@@ -150,6 +194,8 @@ public final class Escena {
     public boolean avanzar(long t) {
         float dt = antes == 0 || t - antes > 200 ? .016f : (t - antes) / 1000f;
         antes = t;
+        Runnable x = alDibujar;
+        if (x != null) { alDibujar = null; x.run(); }
         recibir(t);
         preparar();
         Auto a = auto;
@@ -174,6 +220,7 @@ public final class Escena {
     }
 
     private void recibir(long t) {
+        if (video != null) { recibirVideos(t); return; }
         if (tex == null) return;
         try {
             if (!unida) {
@@ -209,7 +256,7 @@ public final class Escena {
         // de cabeza: así la primera fila que entrega OpenGL es la de arriba de la foto
         rect(-1, -1, 1, 1, 0, 0, 1, 1, 1);
         float ap = aparece; aparece = 1;
-        usarCamara(NADA, 1, 0); enviar();
+        usarCamara(0, NADA, 1, 0); enviar();
         aparece = ap;
         ByteBuffer b = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder());
         GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, b);
@@ -310,6 +357,13 @@ public final class Escena {
     // ======================= reparto de la pantalla =======================
     private void repartir(Calibracion c) {
         int v = vista, a = ancho / 3;
+        if (v == Vistas.CUATRO) {
+            for (int k = 0; k < 4; k++) {
+                px = k % 2 * (ancho / 2); pw = ancho / 2 - 2; ph = alto / 2 - 2; int y = (1 - k / 2) * (alto / 2);
+                GLES30.glViewport(px, y, pw, ph); GLES30.glScissor(px, y, pw, ph); cruda(null, k);
+            }
+            return;
+        }
         if (c == null) { int k = v == Vistas.CAM_TRA || v == Vistas.SIN_CURVA_TRA ? Calibracion.TRA : v == Vistas.CAM_IZQ ? Calibracion.IZQ : v == Vistas.CAM_DER ? Calibracion.DER : Calibracion.DEL; panel(aveDerecha ? ancho - a : 0, a); arriba(false); ponerCarro(0, 0, 20); panel(aveDerecha ? 0 : a, ancho - a); cruda(null, k); return; }
         if (v == Vistas.ANCHO || v == Vistas.LLANTAS_DEL) {
             if (v == Vistas.ANCHO) { panel(0, a); llanta(c, Calibracion.IZQ); panel(a, a); ave(c, false); panel(2 * a, ancho - 2 * a); llanta(c, Calibracion.DER); }
@@ -347,11 +401,14 @@ public final class Escena {
     private void panel(int x, int w) { px = x; pw = w; ph = alto; GLES30.glViewport(x, 0, w, alto); GLES30.glScissor(x, 0, w, alto); }
     private void raya(int x) { GLES30.glScissor(x - 1, 0, 2, alto); GLES30.glClearColor(.16f * aparece, .18f * aparece, .2f * aparece, 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT); }
 
-    private void usarCamara(float[] m, float luz, float negro) {
+    private void usarCamara(int k, float[] m, float luz, float negro) {
+        int id = video == null ? texId : texVideo[video.length == 4 ? k : 0];
+        float[] st = video == null ? this.st : video.length == 4 ? stCam[k] : stVideo[0];
         GLES30.glUseProgram(progC);
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
-        GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texId);
-        GLES30.glUniform1i(Gl.u(progC, "s"), 0);
+        int lugar = video == null ? 0 : 2 + k;   // cada video en su propio lugar: turnarse uno solo mostraba siempre la misma cámara
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + lugar);
+        GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, id);
+        GLES30.glUniform1i(Gl.u(progC, "s"), lugar);
         GLES30.glUniformMatrix4fv(Gl.u(progC, "m"), 1, false, m, 0);
         GLES30.glUniformMatrix4fv(Gl.u(progC, "st"), 1, false, st, 0);
         GLES30.glUniform4f(Gl.u(progC, "g"), luz * aparece, luz * aparece, luz * aparece, negro);
@@ -362,11 +419,10 @@ public final class Escena {
         if (m == null || ultimo == 0) return;
         GLES30.glDisable(GLES30.GL_DEPTH_TEST);
         GLES30.glDisable(GLES30.GL_BLEND);
-        usarCamara(pv, 1, 0);
-        m[Calibracion.DEL].dibujar(); m[Calibracion.TRA].dibujar();
-        GLES30.glEnable(GLES30.GL_BLEND);
-        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA);
-        m[Calibracion.IZQ].dibujar(); m[Calibracion.DER].dibujar();
+        for (int k : new int[]{Calibracion.DEL, Calibracion.TRA, Calibracion.IZQ, Calibracion.DER}) {
+            if (k == Calibracion.IZQ) { GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA); }
+            usarCamara(k, pv, 1, 0); m[k].dibujar();
+        }
     }
 
     // ---- desde arriba ----
@@ -507,7 +563,7 @@ public final class Escena {
         } else if (quiero < w) { float x = c == null ? Calibracion.W / 2f : c.centro[k][0]; x = Math.max(recX0 + quiero / 2, Math.min(recX1 - quiero / 2, x)); recX0 = x - quiero / 2; recX1 = x + quiero / 2; }
         rect(-1, e, 1, -e, Calibracion.s(alReves ? recX1 : recX0), Calibracion.t(k, Math.max(6, recY0)), Calibracion.s(alReves ? recX0 : recX1), Calibracion.t(k, Math.min(Calibracion.H - 6, recY1)), 1);
         GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST);
-        usarCamara(NADA, 1, 0); enviar();
+        usarCamara(k, NADA, 1, 0); enviar();
         modoMapa = 1;
         if (c != null && !lado) guiasCamara(c, k);
     }
@@ -529,7 +585,7 @@ public final class Escena {
         }
         for (int j = 0; j < ny - 1; j++) for (int i = 0; i < nx - 1; i++) { int p = j * nx + i; cara(p, p + 1, p + nx + 1, p + nx); }
         GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST);
-        usarCamara(NADA, 1, 1); enviar();
+        usarCamara(k, NADA, 1, 1); enviar();
         modoMapa = 2;
         guiasCamara(c, k);
     }
@@ -541,7 +597,7 @@ public final class Escena {
         Matrix.frustumM(P, 0, -w, w, -h, h, n, 50);
         Matrix.setLookAtM(V, 0, x, c.pos[k][1] - 1.1f, 3.3f, x, c.pos[k][1] + 1.15f, 0, 0, 0, 1);
         Matrix.multiplyMM(PV, 0, P, 0, V, 0);
-        if (solo != null && ultimo != 0) { GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST); usarCamara(PV, 1, 1); solo[k].dibujar(); }
+        if (solo != null && ultimo != 0) { GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST); usarCamara(k, PV, 1, 1); solo[k].dibujar(); }
         if (!regla) return;
         float b = s * (c.ancho / 2 + .3f), y0 = -c.largo / 2, y1 = c.largo / 2 + .15f;
         vaciar();

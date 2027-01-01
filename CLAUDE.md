@@ -31,7 +31,11 @@ App de cámara 360 propia para la autorradio del dueño (NWD K4811, Unisoc UIS85
 - **calibracion.json** lo genera `auto/orbita.py` en `../config-360-rav4` a partir de los 32 puntos. La app no recalcula nada: así lo que se ve al calibrar es lo que se ve en la radio.
 - **Avisos del carro**: `com.percherry.roundadas.LOOK_AROUND_360_CAN[_DataEvent]` con textos JSON (`gear_box`, `light`, `double_flash`, `speed`, `steering_wheel`, `door`, `radar`) y `com.nwd.action.ACTION_MCU_STATE_CHANGE` (contacto). Sacados del APK original.
 - **Iconos**: se leen del APK original instalado en la radio (`getResourcesForApplication`); si no está, `Iconos` los dibuja. No copiar los originales aquí.
-- **Grabación**: un solo codificador que no se detiene; `Ts` escribe el archivo y el cambio de tramo ocurre en un cuadro clave. Si el codificador muere, `Servicio.rearmar` arma cámara y grabador de nuevo.
+- **Grabación** (pedido del dueño): un video por cámara, los cuatro con los mismos cuadros. Cada tramo es una carpeta `video/<fecha>/<hora>/` con `adelante.ts`, `atras.ts`, `izquierda.ts`, `derecha.ts` y la `calibracion.json`
+  del momento; protegido = `_protegido` al final del nombre. `Grabador` recibe la imagen por el procesador (`ImageReader`) para no cargar la tarjeta gráfica, y empieza 20 s después de encender (`espera_grabar`). Tres fallos y se deja.
+- **Reproducción**: `Reproductor` (un solo reloj para los cuatro) + `Escena.videos`: 4 cámaras, de a una, desde arriba o en 3D girando con el dedo, armado en el momento con la calibración de la carpeta.
+  Las texturas se crean al dibujar el primer cuadro: si se crean antes, las cuatro quedan con el número 0 y muestran la misma cámara.
+- El codificador del emulador mezcla basura de la pantalla en los videos: no sirve para juzgar la imagen grabada. Para probar el reproductor, usar videos hechos con ffmpeg.
 
 ## Vista previa
 `npm run vista` → http://localhost:4360. Emulador propio (`orbita360`, puerto 5582), aparte del del launcher (5554): no apagar ese. Con `-gpu host` va a 60 cuadros por segundo.

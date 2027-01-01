@@ -18,7 +18,8 @@ import java.util.Locale;
 
 /** Dónde van los videos y las fotos (el USB si hay uno; si no, la radio) y el borrado de lo más viejo cuando falta espacio. */
 final class Almacen {
-    static final String PROTEGIDO = "_protegido.ts";
+    /** Al final del nombre de la carpeta: no se borra sola. */
+    static final String PROTEGIDO = "_protegido";
     private static final long GB = 1L << 30;
     private final Context c;
     Almacen(Context c) { this.c = c.getApplicationContext(); }
@@ -42,7 +43,16 @@ final class Almacen {
         if (!d.isDirectory() && !d.mkdirs()) throw new IOException("No se pudo crear " + d);
         return new File(d, ahora("HH-mm-ss") + ext);
     }
-    File video() throws IOException { return nuevo("video", ".ts"); }
+    /** Carpeta nueva para un tramo de las cuatro cámaras, con la calibración de ese momento. */
+    File video() throws IOException {
+        File d = nuevo("video", "");
+        if (!d.mkdir()) throw new IOException("No se pudo crear " + d);
+        File k = calibracion();
+        if (k.exists()) escribir(new File(d, "calibracion.json"), leer(k).getBytes("UTF-8"));
+        return d;
+    }
+    static boolean protegido(File f) { return f.getName().replace(".ts", "").endsWith(PROTEGIDO); }
+    static long tamano(File f) { if (!f.isDirectory()) return f.length(); long n = 0; File[] h = f.listFiles(); if (h != null) for (File x : h) n += x.length(); return n; }
     File foto() throws IOException { return nuevo("foto", ".jpg"); }
 
     /** Espacio que nunca se ocupa: 4 GB, o la décima parte en memorias chicas. */
@@ -54,11 +64,12 @@ final class Almacen {
         if (d == null) return false;
         List<File> v = lista("video");
         for (int i = v.size() - 1; i >= 0 && d.getUsableSpace() < reserva(d); i--)
-            if (!v.get(i).getName().endsWith(PROTEGIDO) && v.get(i).getPath().startsWith(d.getPath())) borrar(v.get(i));
+            if (!protegido(v.get(i)) && v.get(i).getPath().startsWith(d.getPath())) borrar(v.get(i));
         return d.getUsableSpace() > reserva(d) / 2;
     }
 
-    static void borrar(File f) { if (f.delete()) { File p = f.getParentFile(); String[] q = p.list(); if (q != null && q.length == 0) p.delete(); } }
+    /** Un video (su carpeta) o una foto. */
+    static void borrar(File f) { if (f.isDirectory()) { File[] h = f.listFiles(); if (h != null) for (File x : h) if (x.isFile()) x.delete(); } if (f.delete()) { File p = f.getParentFile(); String[] q = p.list(); if (q != null && q.length == 0) p.delete(); } }
 
     /** Todo lo guardado en cualquier memoria, lo más nuevo primero. */
     List<File> lista(String tipo) {

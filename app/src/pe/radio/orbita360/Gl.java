@@ -11,9 +11,10 @@ import java.util.Map;
 
 /** Lo básico de OpenGL que comparten la escena, el carro y el reproductor. */
 final class Gl {
-    private static final Map<String, Integer> uni = new HashMap<>();
+    /** Cada pantalla 3D dibuja en su propio hilo y tiene sus propios programas: las direcciones no se pueden mezclar. */
+    private static final ThreadLocal<Map<String, Integer>> UNI = new ThreadLocal<Map<String, Integer>>() { @Override protected Map<String, Integer> initialValue() { return new HashMap<>(); } };
 
-    static void nuevoContexto() { uni.clear(); }
+    static void nuevoContexto() { UNI.get().clear(); }
 
     static int programa(String v, String f) {
         int p = GLES30.glCreateProgram();
@@ -36,6 +37,7 @@ final class Gl {
     }
 
     static int u(int p, String n) {
+        Map<String, Integer> uni = UNI.get();
         String k = p + n;
         Integer i = uni.get(k);
         if (i == null) { i = GLES30.glGetUniformLocation(p, n); uni.put(k, i); }

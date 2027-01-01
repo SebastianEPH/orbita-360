@@ -90,47 +90,24 @@ public final class Servicio extends Service implements SensorEventListener {
 
     /** La imagen anterior quedó inservible (pantalla en negro): se arma todo de nuevo con otra. */
     void otraImagen() {
-        ui.removeCallbacks(rearmar);
         desarmar();
         nuevaImagen(); montar();
         if (pantalla != null) pantalla.imagen();
     }
 
-    private int turno, fallas;
-    /** Preparar el codificador de video puede tardar segundos en la radio: se hace aparte, sin congelar la pantalla. */
+    private int turno;
     private void montar() {
         final int este = ++turno;
-        final Surface p = pantallaS;
-        final boolean video = Camara.GRABA && aj.si("grabar") && fallas < 3;
-        new Thread(() -> {
-            long t = android.os.SystemClock.elapsedRealtime();
-            final Grabador g = new Grabador(almacen, aj, video, e -> ui.post(() -> cambioGrabador(este, e)));
-            Registro.anotar("grabador " + (!video ? "apagado" : !g.listo() ? "NO disponible" : "listo, " + g.ancho + "×" + g.alto) + " en " + (android.os.SystemClock.elapsedRealtime() - t) + " ms");
-            ui.post(() -> {
-                if (este != turno || yo == null) { g.terminar(); return; }
-                grabador = g;
-                if (video && !g.listo()) fallas++;
-                camara = new Camara(this, p, g.entrada, (viva, error) -> ui.post(() -> {
-                    if (este != turno) return;
-                    if (viva != camaraViva || error != null && !error.equals(camaraError)) Registro.anotar("cámara: " + (viva ? "con imagen" : error));
-                    camaraViva = viva; camaraError = error; if (viva) grabarSiToca(); else grabador.parar(); avisar();
-                }));
-                camara.mostrar(pantalla != null);
-                abrirCamara();
-            });
-        }, "montar").start();
-    }
-
-    private void cambioGrabador(int este, Grabador.Estado e) {
-        if (este != turno || camara == null) return;
-        camara.grabar(e == Grabador.Estado.GRABANDO);
-        // tres intentos y se deja de grabar: lo importante es que se vea la cámara
-        if (grabador.roto()) { fallas++; ui.removeCallbacks(rearmar); ui.postDelayed(rearmar, 4000); }
-        avisar();
+        grabador = new Grabador(almacen, aj, e -> ui.post(() -> { if (este != turno || camara == null) return; camara.grabar(e == Grabador.Estado.GRABANDO); Registro.anotar("grabación: " + e); avisar(); }));
+        camara = new Camara(this, pantallaS, grabador, (viva, error) -> ui.post(() -> {
+            if (este != turno) return;
+            if (viva != camaraViva || error != null && !error.equals(camaraError)) Registro.anotar("cámara: " + (viva ? "con imagen" : error));
+            camaraViva = viva; camaraError = error; if (viva) grabarSiToca(); else grabador.parar(); avisar();
+        }));
+        camara.mostrar(pantalla != null);
+        abrirCamara();
     }
     private void desarmar() { if (camara != null) camara.terminar(); if (grabador != null) grabador.terminar(); camara = null; grabador = null; }
-    /** Si el codificador murió, la cámara tiene que soltarlo: se arman los dos de nuevo. */
-    private final Runnable rearmar = () -> { desarmar(); montar(); };
 
     void calibrar(Calibracion k) { cal = k; if (pantalla != null) pantalla.calibrada(k); }
 
@@ -146,7 +123,16 @@ public final class Servicio extends Service implements SensorEventListener {
 
     void abrirCamara() { if (camara != null && contacto && checkSelfPermission("android.permission.CAMERA") == PackageManager.PERMISSION_GRANTED) camara.abrir(); }
 
-    void grabarSiToca() { if (grabador == null) return; if (aj.si("grabar") && !grabador.listo() && Camara.GRABA && !grabador.roto() && fallas < 3) { rearmar.run(); return; } if (aj.si("grabar") && grabador.listo() && camaraViva && contacto) grabador.empezar(); else grabador.parar(); }
+    private long encendido = android.os.SystemClock.elapsedRealtime();
+    private final Runnable grabarLuego = this::grabarSiToca;
+    /** Graba solo, pero no en los primeros segundos: al encender, la radio está ocupada con lo demás. */
+    void grabarSiToca() {
+        ui.removeCallbacks(grabarLuego);
+        if (grabador == null) return;
+        if (!aj.si("grabar") || !Camara.GRABA || !camaraViva || !contacto) { grabador.parar(); return; }
+        long falta = encendido + aj.num("espera_grabar") * 1000L - android.os.SystemClock.elapsedRealtime();
+        if (falta > 0) ui.postDelayed(grabarLuego, falta); else grabador.empezar();
+    }
 
     // ======================= pantalla =======================
     void conectar(Pantalla p) {
@@ -168,13 +154,14 @@ public final class Servicio extends Service implements SensorEventListener {
 
     String textoEstado() {
         if (!camaraViva) return camaraError == null ? "Cámara apagada" : camaraError;
-        if (grabador == null || !grabador.listo() && !grabador.roto()) return fallas >= 3 ? "Esta radio no pudo grabar" : "Sin grabar";
+        if (grabador == null) return "Sin grabar";
+        if (grabador.rendido()) return "Esta radio no pudo grabar";
         switch (grabador.estado) {
             case GRABANDO: return "Grabando";
             case SIN_MEMORIA: return "Sin memoria para grabar";
             case SIN_ESPACIO: return "Sin espacio para grabar";
             case ERROR: return "No se pudo grabar, reintentando";
-            default: return aj.si("grabar") ? "Lista" : "Grabación apagada";
+            default: return aj.si("grabar") && Camara.GRABA ? "Lista" : "Grabación apagada";
         }
     }
 
@@ -205,11 +192,14 @@ public final class Servicio extends Service implements SensorEventListener {
     } };
 
     /** 1 = contacto puesto; 3, 2 y 0 = apagándose. */
+    private int avisado = -1;
     private void contacto(int e) {
         if (e < 0) return;
         boolean si = e == 1;
+        if (e != avisado) { avisado = e; Registro.anotar("contacto: la radio dice " + e); }
         if (si == contacto) return;
         contacto = si;
+        if (si) encendido = android.os.SystemClock.elapsedRealtime();
         if (!si) descartado = lento = false;
         ui.removeCallbacks(abrirLuego);
         if (si) ui.postDelayed(abrirLuego, aj.num("espera_camara") * 1000L);

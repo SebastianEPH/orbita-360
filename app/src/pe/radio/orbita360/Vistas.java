@@ -4,7 +4,7 @@ package pe.radio.orbita360;
 final class Vistas {
     static final int RONDA_ADELANTE = 0, RONDA_ATRAS = 1, SIN_CURVA_DEL = 13, SIN_CURVA_TRA = 14, CAM_DEL = 28, CAM_TRA = 29, CAM_IZQ = 30, CAM_DER = 31,
             TRES_PLANOS_DEL = 35, TRES_PLANOS_TRA = 36, GIRO_IZQ_DEL = 37, GIRO_DER_DEL = 38, GIRO_IZQ_TRA = 39, GIRO_DER_TRA = 40,
-            LLANTAS_DEL = 41, LLANTA_IZQ = 43, LLANTA_DER = 44, ANCHO = 47, ARRIBA_GIRADA = 49, CERCA_DEL = 51, CERCA_TRA = 54, VUELTA = 58;
+            LLANTAS_DEL = 41, LLANTA_IZQ = 43, LLANTA_DER = 44, ANCHO = 47, ARRIBA_GIRADA = 49, CERCA_DEL = 51, CERCA_TRA = 54, VUELTA = 58, CUATRO = 90;   // CUATRO: las cuatro cámaras a la vez, solo para ver videos
 
     static final int ADELANTE = 0, ATRAS = 1, IZQUIERDA = 2, DERECHA = 3, ANCHO_B = 4, RADAR = 5, PLANOS = 6, ROTAR = 7;
 
