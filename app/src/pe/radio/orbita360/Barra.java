@@ -16,7 +16,7 @@ final class Barra extends View {
     interface Aviso { void boton(int b); void foto(); void menu(); void escondida(boolean si); }
 
     private static final String[] NOMBRE = {"Adelante", "Atrás", "Izquierda", "Derecha", "Llantas", "3D", "Foto", "Ajustes"};
-    private static final int N = NOMBRE.length, FOTO = 6, CLARO = 0xFFF2F5F7, AZUL = 0xFF1E7BEA, FONDO = 0xF2DFE3E7, TINTA = 0xFF14181C;   // barra clara: el carro es gris oscuro y sobre negro se perdía
+    private static final int N = NOMBRE.length, FOTO = 6, CLARO = 0xFFF2F5F7, AZUL = 0xFF1E7BEA, FONDO = 0x99DFE3E7, TINTA = 0xFF14181C;   // barra clara: el carro es gris oscuro y sobre negro se perdía
     private static final int[] FOTOS = {R.drawable.vista_adelante, R.drawable.vista_atras, R.drawable.vista_izquierda, R.drawable.vista_derecha, R.drawable.vista_llantas, R.drawable.vista_libre};
     private final Bitmap[] foto = new Bitmap[FOTOS.length];
     private final RectF donde = new RectF();
