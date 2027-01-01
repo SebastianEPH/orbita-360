@@ -1,0 +1,11 @@
+{
+  "name": "orbita-360",
+  "private": true,
+  "type": "module",
+  "description": "Cámara 360 para la radio. Aquí, la vista previa en el navegador",
+  "scripts": {
+    "vista": "VISTA=1 app/build.sh && node vista/servidor.mjs",
+    "modelo": "cd auto3d && npm install --silent && npm run -s modelo"
+  },
+  "dependencies": { "@grpc/grpc-js": "1.14.7", "@grpc/proto-loader": "0.8.1" }
+}

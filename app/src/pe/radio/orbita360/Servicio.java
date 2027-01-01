@@ -1,0 +1,224 @@
+package pe.radio.orbita360;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.graphics.SurfaceTexture;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.util.Log;
+import android.view.Surface;
+
+/** Vive siempre en segundo plano: tiene la cámara, graba y abre la pantalla cuando el carro lo pide. */
+public final class Servicio extends Service implements SensorEventListener {
+    static volatile Servicio yo;
+    private static final String CONTACTO = "com.nwd.action.ACTION_MCU_STATE_CHANGE", CANAL = "orbita360";
+
+    /** Lo que la pantalla necesita saber. */
+    interface Pantalla { void carro(Auto a); void ir(int boton); void alFondo(); void estado(); void calibrada(Calibracion k); }
+
+    final Handler ui = new Handler(Looper.getMainLooper());
+    final Auto auto = new Auto();
+    Ajuste aj;
+    Almacen almacen;
+    Grabador grabador;
+    Camara camara;
+    SurfaceTexture imagen;
+    volatile Calibracion cal;
+    volatile boolean camaraViva;
+    volatile String camaraError;
+    private Surface pantallaS;
+    private Pantalla pantalla;
+    private boolean contacto = true, abiertaPorCarro;
+    private int motivo = -1, pendiente = -1;
+    private SensorManager sensores;
+    private float base = 9.81f;
+    private long golpe;
+
+    static void iniciar(Context c) { c.startForegroundService(new Intent(c, Servicio.class)); }
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        NotificationChannel k = new NotificationChannel(CANAL, "Cámara 360", NotificationManager.IMPORTANCE_LOW);
+        k.setShowBadge(false);
+        getSystemService(NotificationManager.class).createNotificationChannel(k);
+        startForeground(1, aviso("Iniciando"));
+        aj = new Ajuste(this);
+        almacen = new Almacen(this);
+        cal = almacen.cargar();
+        if (cal == null && almacen.calibracionNueva() != null) try { cal = almacen.importar(almacen.calibracionNueva()); } catch (Exception e) { Log.w("Servicio", "calibración del USB", e); }
+        imagen = new SurfaceTexture(false);
+        imagen.setDefaultBufferSize(Calibracion.W, Calibracion.H * 4);
+        pantallaS = new Surface(imagen);
+        montar();
+        IntentFilter f = new IntentFilter(Auto.ACCION);
+        f.addAction(Auto.ACCION_DATOS); f.addAction(CONTACTO);
+        registerReceiver(carro, f);
+        IntentFilter m = new IntentFilter(Intent.ACTION_MEDIA_MOUNTED);
+        m.addAction(Intent.ACTION_MEDIA_EJECT); m.addDataScheme("file");
+        registerReceiver(memoria, m);
+        sensores = (SensorManager) getSystemService(SENSOR_SERVICE);
+        Sensor s = sensores.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (s != null) sensores.registerListener(this, s, SensorManager.SENSOR_DELAY_NORMAL);
+        yo = this;
+        abrirCamara();
+    }
+
+    private void montar() {
+        grabador = new Grabador(almacen, aj, e -> ui.post(() -> {
+            camara.grabar(e == Grabador.Estado.GRABANDO);
+            if (grabador.roto()) { ui.removeCallbacks(rearmar); ui.postDelayed(rearmar, 4000); }
+            avisar();
+        }));
+        camara = new Camara(this, pantallaS, grabador.entrada, (viva, error) -> ui.post(() -> { camaraViva = viva; camaraError = error; if (viva) grabarSiToca(); else grabador.parar(); avisar(); }));
+        camara.mostrar(pantalla != null);
+    }
+    /** Si el codificador murió, la cámara tiene que soltarlo: se arman los dos de nuevo. */
+    private final Runnable rearmar = () -> { camara.terminar(); grabador.terminar(); montar(); abrirCamara(); };
+
+    void calibrar(Calibracion k) { cal = k; if (pantalla != null) pantalla.calibrada(k); }
+
+    @Override public int onStartCommand(Intent i, int f, int id) { abrirCamara(); return START_STICKY; }
+
+    @Override public void onDestroy() {
+        yo = null;
+        unregisterReceiver(carro); unregisterReceiver(memoria); sensores.unregisterListener(this);
+        ui.removeCallbacksAndMessages(null);
+        camara.terminar(); grabador.terminar();
+        super.onDestroy();
+    }
+
+    void abrirCamara() { if (contacto && checkSelfPermission("android.permission.CAMERA") == PackageManager.PERMISSION_GRANTED) camara.abrir(); }
+
+    void grabarSiToca() { if (aj.si("grabar") && camaraViva && contacto) grabador.empezar(); else grabador.parar(); }
+
+    // ======================= pantalla =======================
+    void conectar(Pantalla p) {
+        pantalla = p;
+        camara.mostrar(true);
+        p.carro(auto);
+        if (pendiente >= 0) { p.ir(pendiente); pendiente = -1; }
+        p.estado();
+    }
+    void desconectar(Pantalla p) { if (pantalla == p) { pantalla = null; camara.mostrar(false); ui.removeCallbacks(alFondo); } }
+    /** La persona tocó algo: la pantalla ya no se cierra sola al terminar la maniobra. */
+    void tocada() { abiertaPorCarro = false; ui.removeCallbacks(alFondo); }
+
+    private final Runnable alFondo = () -> { if (pantalla != null && abiertaPorCarro && motivo < 0) { abiertaPorCarro = false; pantalla.alFondo(); } };
+
+    private void avisar() { getSystemService(NotificationManager.class).notify(1, aviso(textoEstado())); if (pantalla != null) pantalla.estado(); }
+
+    String textoEstado() {
+        if (!camaraViva) return camaraError == null ? "Cámara apagada" : camaraError;
+        switch (grabador.estado) {
+            case GRABANDO: return "Grabando";
+            case SIN_MEMORIA: return "Sin memoria para grabar";
+            case SIN_ESPACIO: return "Sin espacio para grabar";
+            case ERROR: return "No se pudo grabar, reintentando";
+            default: return aj.si("grabar") ? "Lista" : "Grabación apagada";
+        }
+    }
+
+    private Notification aviso(String t) {
+        PendingIntent p = PendingIntent.getActivity(this, 0, new Intent(this, Principal.class), PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Builder(this, CANAL).setSmallIcon(R.drawable.icono).setContentTitle("Órbita 360").setContentText(t).setContentIntent(p).setOngoing(true).build();
+    }
+
+    // ======================= el carro =======================
+    private final BroadcastReceiver carro = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) {
+        if (CONTACTO.equals(i.getAction())) { Object e = i.getExtras() == null ? null : i.getExtras().get("extra_mcu_state"); if (e instanceof Number) contacto(((Number) e).intValue()); return; }
+        if (i.getExtras() == null) return;
+        auto.leer(i.getExtras());
+        decidir();
+        if (pantalla != null) pantalla.carro(auto);
+    } };
+
+    private final BroadcastReceiver memoria = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) {
+        if (Intent.ACTION_MEDIA_EJECT.equals(i.getAction())) grabador.parar();
+        ui.postDelayed(Servicio.this::grabarSiToca, 2500);
+    } };
+
+    /** 1 = contacto puesto; 3, 2 y 0 = apagándose. */
+    private void contacto(int e) {
+        if (e < 0) return;
+        boolean si = e == 1;
+        if (si == contacto) return;
+        contacto = si;
+        ui.removeCallbacks(abrirLuego);
+        if (si) ui.postDelayed(abrirLuego, aj.num("espera_camara") * 1000L);
+        else { grabador.parar(); camara.cerrar(); camaraViva = false; camaraError = "Carro apagado"; avisar(); }
+    }
+    private final Runnable abrirLuego = this::abrirCamara;
+
+    /** Qué está pasando, de lo más a lo menos importante: reversa, direccional, emergencia, algo cerca, puerta. Devuelve el botón que toca, o −1. */
+    private int queToca() {
+        if (auto.reversa()) return Vistas.ATRAS;
+        if (auto.izquierda) return Vistas.IZQUIERDA;
+        if (auto.derecha) return Vistas.DERECHA;
+        if (auto.emergencia) return Vistas.ANCHO_B;
+        int r = aj.num("abrir_radar");
+        if (r > 0 && auto.velocidad <= 20 && auto.radarMinimo() * 100 <= r) return Vistas.RADAR;
+        if (aj.si("abrir_puerta") && auto.puertas()) return Vistas.ROTAR;
+        return -1;
+    }
+
+    private boolean puedeAbrir(int m) {
+        switch (m) {
+            case Vistas.ATRAS: return aj.si("abrir_reversa");
+            case Vistas.IZQUIERDA: case Vistas.DERECHA: { int h = aj.num("abrir_hasta"); return aj.si("abrir_direccional") && (h == 0 || auto.velocidad < h); }
+            case Vistas.ANCHO_B: return aj.si("abrir_emergencia");
+            default: return true;
+        }
+    }
+
+    private void decidir() {
+        int antes = motivo;
+        motivo = queToca();
+        int cerrar = aj.num("cerrar_desde");
+        if (cerrar > 0 && auto.velocidad > cerrar && pantalla != null && motivo != Vistas.ATRAS) { pantalla.alFondo(); return; }
+        if (motivo == antes) return;
+        ui.removeCallbacks(alFondo);
+        if (motivo >= 0) {
+            int b = motivo == Vistas.ROTAR ? Vistas.ADELANTE : motivo;
+            if (pantalla != null) { pantalla.ir(b); return; }
+            if (!puedeAbrir(motivo)) return;
+            pendiente = b; abiertaPorCarro = true;
+            startActivity(new Intent(this, Principal.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("carro", true));
+            return;
+        }
+        pendiente = -1;
+        if (pantalla != null) pantalla.ir(Vistas.ADELANTE);
+        if (abiertaPorCarro) ui.postDelayed(alFondo, aj.num(antes == Vistas.ATRAS ? "espera_reversa" : "espera_direccional") * 1000L + 300);
+    }
+
+    // ======================= golpes =======================
+    @Override public void onSensorChanged(SensorEvent e) {
+        int s = aj.num("golpes");
+        float g = (float) Math.sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2]);
+        float d = Math.abs(g - base);
+        base += (g - base) * .05f;
+        if (s == 0 || d < (s == 1 ? 14 : s == 2 ? 9 : 6) || System.currentTimeMillis() - golpe < 5000) return;
+        golpe = System.currentTimeMillis();
+        grabador.proteger();
+        Log.i("Servicio", "golpe de " + d + " m/s²: el video queda protegido");
+        if (pantalla != null) pantalla.estado();
+    }
+    @Override public void onAccuracyChanged(Sensor s, int a) { }
+
+    /** Arranca con la radio. */
+    public static final class Arranque extends BroadcastReceiver { @Override public void onReceive(Context c, Intent i) { if (Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())) iniciar(c); } }
+}

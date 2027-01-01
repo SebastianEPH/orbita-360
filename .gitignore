@@ -1,0 +1,17 @@
+node_modules/
+app/build/
+*.apk
+*.idsig
+.DS_Store
+
+# Clave de firma
+*.keystore
+
+# Fotos de la casa, calibración y rutas del dueño: nunca se suben
+vista/local.json
+vista/datos/
+calibracion*.json
+camaras*
+frame_*
+360Car*
+*.brp

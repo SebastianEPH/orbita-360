@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Órbita 360 en el navegador</title>
+<style>
+:root { --fondo: #1c2125; --panel: #262d32; --borde: #404a51; --texto: #eef2f4; --tenue: #a7b2b9; --azul: #1e8cff; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--fondo); color: var(--texto); font: 15px/1.45 -apple-system, "Segoe UI", sans-serif; min-height: 100vh; padding: 26px; display: flex; justify-content: center; }
+.todo { display: grid; grid-template-columns: minmax(0, 1280px) 316px; gap: 30px; align-items: start; }
+.radio { background: #0b0d0f; border-radius: 20px; padding: 14px; position: relative; }
+canvas { display: block; width: 100%; aspect-ratio: 1.6; border-radius: 8px; background: #000; touch-action: none; cursor: pointer; user-select: none; }
+#espera { position: absolute; inset: 14px; display: grid; place-items: center; text-align: center; padding: 24px; font-size: 19px; color: var(--tenue); pointer-events: none; }
+#espera:empty { display: none; }
+.pie { color: var(--tenue); margin-top: 14px; }
+h2 { font-size: 13px; font-weight: 600; color: var(--tenue); margin: 20px 0 8px; } aside > h2:first-child { margin-top: 0; }
+.f { display: flex; flex-wrap: wrap; gap: 7px; }
+button, select { font: inherit; font-size: 14px; color: var(--texto); background: var(--panel); border: 1px solid var(--borde); border-radius: 9px; padding: 8px 12px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: #6d7a83; } button:disabled { opacity: .55; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #8cc4ff; outline-offset: 2px; }
+button[aria-pressed=true] { background: var(--azul); border-color: var(--azul); color: #fff; }
+#palanca button { flex: 1; font-size: 17px; font-weight: 600; }
+label.r { display: grid; grid-template-columns: 76px 1fr 72px; gap: 9px; align-items: center; font-size: 14px; margin-bottom: 8px; } output { text-align: right; font-variant-numeric: tabular-nums; } input { width: 100%; accent-color: var(--azul); }
+select { width: 100%; margin-bottom: 8px; } label.s { font-size: 13px; color: var(--tenue); display: block; margin-bottom: 3px; }
+#datos { font-size: 13px; color: var(--tenue); margin-top: 10px; } #datos b { color: var(--texto); font-weight: 600; }
+@media (max-width: 1060px) { .todo { grid-template-columns: minmax(0, 1fr); } body { padding: 14px; } }
+</style>
+</head>
+<body>
+<main class="todo">
+<div>
+  <div class="radio"><canvas id="p" width="1280" height="800" aria-label="Pantalla de la app"></canvas><div id="espera" role="status">Conectando</div></div>
+  <p class="pie">Esta es la app real. Se toca y se arrastra como en la radio. Los botones de afuera no son parte de ella: hacen de carro.</p>
+</div>
+<aside aria-label="El carro">
+  <h2>Palanca</h2><div class="f" id="palanca"></div>
+  <h2>Direccionales</h2><div class="f" id="luces"></div>
+  <h2>Manejo</h2>
+  <label class="r">Timón<input type="range" id="volante" min="-540" max="540" step="15"><output></output></label>
+  <label class="r">Velocidad<input type="range" id="velocidad" min="0" max="120"><output></output></label>
+  <h2>Sensores</h2>
+  <label class="r">Adelante<input type="range" id="radarDel" min="0" max="150" step="5"><output></output></label>
+  <label class="r">Atrás<input type="range" id="radarTra" min="0" max="150" step="5"><output></output></label>
+  <h2>Puertas</h2><div class="f" id="puertas"></div>
+  <h2>Radio</h2><div class="f" id="radio"></div>
+  <h2>Situaciones</h2><div class="f" id="casos"></div>
+  <div id="cal" hidden>
+    <h2>Fotos y calibración</h2>
+    <label class="s" for="exp">Copia de la radio</label><select id="exp"></select>
+    <label class="s" for="tab">Lente</label><select id="tab"></select>
+    <button id="usar">Calcular y probar</button>
+    <p id="datos" role="status"></p>
+  </div>
+</aside>
+</main>
+<script type="module">
+const $ = q => document.querySelector(q), dormir = ms => new Promise(r => setTimeout(r, ms));
+const poner = (u, x) => fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(x) });
+// ---------- pantalla ----------
+const p = $('#p'), espera = $('#espera'), x = p.getContext('2d'), L = 1280 * 800 * 4, foto = new ImageData(1280, 800);
+window.cuadros = 0;
+async function video() {
+  const r = await fetch('/video'); if (!r.ok) { espera.textContent = (await r.json()).estado; throw 0; }
+  const l = r.body.getReader(); let n = 0;
+  for (;;) {
+    const { done, value } = await l.read(); if (done) return;
+    for (let i = 0; i < value.length;) { const k = Math.min(L - n, value.length - i); foto.data.set(value.subarray(i, i + k), n); n += k; i += k; if (n === L) { n = 0; x.putImageData(foto, 0, 0); window.cuadros++; espera.textContent = ''; } }
+  }
+}
+(async () => { for (;;) { try { await video(); } catch (e) { if (e) espera.textContent = 'El servidor de la vista previa está apagado. Enciéndelo con: npm run vista'; await dormir(1200); } await dormir(200); } })();
+let abajo = false, va = false, falta = null;
+const mandar = async m => { if (va) { falta = m; return; } va = true; await poner('/dedo', m).catch(() => {}); va = false; if (falta) { const f = falta; falta = null; mandar(f); } };
+const en = (e, b) => { const r = p.getBoundingClientRect(), q = (v, m) => Math.min(m - 1, Math.max(0, Math.round(v * m))); return [q((e.clientX - r.left) / r.width, 1280), q((e.clientY - r.top) / r.height, 800), b]; };
+p.onpointerdown = e => { abajo = true; p.setPointerCapture(e.pointerId); mandar(en(e, 1)); };
+p.onpointermove = e => { if (abajo) mandar(en(e, 1)); };
+p.onpointerup = p.onpointercancel = e => { if (abajo) { abajo = false; const f = en(e, 0); setTimeout(() => mandar(f), 40); } };
+// ---------- carro ----------
+let c = {}, cero = {}, pasos = [];
+const RANGO = { volante: v => (v ? `${Math.abs(v)}° ${v > 0 ? 'der.' : 'izq.'}` : 'recto'), velocidad: v => `${v} km/h`, radarDel: v => (v ? `${v} cm` : 'nada'), radarTra: v => (v ? `${v} cm` : 'nada') };
+const pinta = () => { document.querySelectorAll('[data-k]').forEach(b => b.setAttribute('aria-pressed', String(c[b.dataset.k] === (b.dataset.v ?? true)))); for (const [k, f] of Object.entries(RANGO)) { const i = $('#' + k); i.value = c[k]; i.nextElementSibling.value = f(c[k]); } };
+const cambia = d => { Object.assign(c, d); pinta(); return poner('/carro', d).catch(() => {}); };
+const boton = (q, t, f, k, v) => { const b = document.createElement('button'); b.textContent = t; if (k) { b.dataset.k = k; if (v !== undefined) b.dataset.v = v; } b.onclick = f; $(q).append(b); return b; };
+const parar = () => { pasos.forEach(clearTimeout); pasos = []; };
+for (const m of 'PRND') boton('#palanca', m, () => { parar(); cambia({ marcha: m }); }, 'marcha', m);
+boton('#luces', '← Izquierda', () => cambia({ izquierda: !c.izquierda, derecha: false, emergencia: false }), 'izquierda');
+boton('#luces', 'Derecha →', () => cambia({ derecha: !c.derecha, izquierda: false, emergencia: false }), 'derecha');
+boton('#luces', 'Emergencia', () => cambia({ emergencia: !c.emergencia, izquierda: false, derecha: false }), 'emergencia');
+for (const [k, t] of [['di', 'Conductor'], ['dd', 'Copiloto'], ['ti', 'Trasera izq.'], ['td', 'Trasera der.'], ['maletera', 'Maletera']]) boton('#puertas', t, () => cambia({ [k]: !c[k] }), k);
+boton('#radio', 'Abrir la cámara', () => poner('/app', { a: 'abrir' })); boton('#radio', 'Ir a otra app', () => poner('/app', { a: 'otra' })); boton('#radio', 'Atrás', () => poner('/app', { a: 'atras' }));
+boton('#radio', 'Contacto', () => cambia({ contacto: !c.contacto }), 'contacto');
+for (const k of Object.keys(RANGO)) $('#' + k).oninput = e => cambia({ [k]: +e.target.value });
+const caso = l => () => { parar(); pasos = l.map(([s, d]) => setTimeout(() => (d.app ? poner('/app', { a: d.app }) : cambia(d)), s * 1000)); };
+boton('#casos', 'Estacionar en reversa', caso([[0, { ...cero }], [0, { marcha: 'R', velocidad: 4 }], ...[60, 160, 280, 400, 480].map((v, i) => [1.5 + i * .5, { volante: v }]), ...[120, 90, 60, 40].map((v, i) => [4 + i, { radarTra: v }]), ...[300, 100, -120, -300].map((v, i) => [7 + i * .5, { volante: v }]), [10, { radarTra: 25, velocidad: 0, volante: 0 }], [13, { marcha: 'P', radarTra: 0 }]]));
+boton('#casos', 'Reversa desde otra app', caso([[0, { app: 'otra' }], [3, { marcha: 'R' }], [9, { marcha: 'D' }]]));
+boton('#casos', 'Doblar a la izquierda', caso([[0, { marcha: 'D', izquierda: true, derecha: false, velocidad: 12 }], [1, { volante: -180 }], [3, { volante: -380 }], [6, { volante: -90 }], [7, { volante: 0, izquierda: false, velocidad: 25 }]]));
+boton('#casos', 'Todo en cero', () => { parar(); cambia({ ...cero }); });
+// ---------- calibración ----------
+const lleno = (q, l, n) => $(q).replaceChildren(...l.map(v => Object.assign(document.createElement('option'), { value: v, textContent: n(v) })));
+const datos = k => { const d = $('#datos'); d.replaceChildren(); if (!k) return; const b = Object.assign(document.createElement('b'), { textContent: `Error medio ${k.error.toFixed(1)} px` }); d.append(b, `, lente ${k.lente.radio}. Alturas: ${Object.entries(k.camaras).map(([n, q]) => `${n} ${q.posicion[2].toFixed(2)} m`).join(', ')}.`); };
+const e = await (await fetch('/estado')).json(); c = e.carro; cero = e.cero; pinta();
+if (e.exports.length) { $('#cal').hidden = false; lleno('#exp', e.exports, v => v.split('/').at(-1)); lleno('#tab', ['', ...e.tablas], v => v || 'La que mejor calce'); const u = e.exports.find(v => v.split('/').at(-1) === e.calibracion?.origen); if (u) $('#exp').value = u; datos(e.calibracion); }
+$('#usar').onclick = async () => { const b = $('#usar'); b.disabled = true; $('#datos').textContent = 'Calculando la posición de las cuatro cámaras'; try { const r = await poner('/calibrar', { carpeta: $('#exp').value, tabla: $('#tab').value }), j = await r.json(); if (r.ok) datos(j); else $('#datos').textContent = `No se pudo: ${j.error}`; } catch { $('#datos').textContent = 'No se pudo conectar'; } b.disabled = false; };
+</script>
+</body>
+</html>
