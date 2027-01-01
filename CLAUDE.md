@@ -35,7 +35,7 @@ App de cámara 360 propia para la autorradio del dueño (NWD K4811, Unisoc UIS85
   del momento; protegido = `_protegido` al final del nombre. `Grabador` recibe la imagen por el procesador (`ImageReader`) para no cargar la tarjeta gráfica, y empieza 20 s después de encender (`espera_grabar`). Tres fallos y se deja.
 - **Reproducción**: `Reproductor` (un solo reloj para los cuatro) + `Escena.videos`: 4 cámaras, de a una, desde arriba o en 3D girando con el dedo, armado en el momento con la calibración de la carpeta.
   Las texturas se crean al dibujar el primer cuadro: si se crean antes, las cuatro quedan con el número 0 y muestran la misma cámara.
-- El codificador del emulador mezcla basura de la pantalla en los videos: no sirve para juzgar la imagen grabada. Para probar el reproductor, usar videos hechos con ffmpeg.
+- El codificador del emulador mezcla basura de la pantalla en los videos: no sirve para juzgar la imagen grabada (cada archivo alterna al azar las cuatro cámaras y trozos de pantalla). Por eso ahí no se graba (`Camara.GRABA`); para probar el reproductor, poner videos hechos con ffmpeg en `…/files/video/<fecha>/<hora>/`.
 
 ## Vista previa
 `npm run vista` → http://localhost:4360. Emulador propio (`orbita360`, puerto 5582), aparte del del launcher (5554): no apagar ese. Con `-gpu host` va a 60 cuadros por segundo.
