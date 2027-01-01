@@ -61,6 +61,9 @@ lo mismo y ya se estaban pidiendo las dos salidas (pantalla y procesador). El mo
 - **Dato de la radio (01-01-2027, registro.txt)**: la cámara `1` dice tener un sensor de 1280×2880, o sea 4 × 1280×720. También ofrece 1280×960, 1600×1200 y otros, pero es la misma lista genérica de la cámara `0`:
   no prueba que exista una imagen más alta por cámara. Sigue faltando comparar con una foto de la app original.
 
+- **El controlador de la cámara en el firmware** (`libsensor_tp2815.so`, `libsensor_tp9950_front.so`) solo tiene modos 720p y 1080p (más PAL y NTSC): lo que llega es 16:9, no hay un modo 3:4 que pedir. Si el sensor fuera más alto, la cámara ya lo aplasta antes.
+- **Menú → Cada cámara → «Forma de la imagen»** (`forma`: 16:9, 4:3, 3:4): solo cambia cómo se muestra cada cámara, con sus guías. No toca la calibración, la vista de arriba ni los videos.
+
 **Cómo confirmarlo en la radio:**
 1. Foto o captura de la app original, cámara izquierda con todo el zoom quitado, y un video grabado por ella (`ivicar/video/…/*.ts`). Comparar con `frame_0` qué se ve de más arriba y abajo.
 2. Anotar los tamaños que ofrece la cámara `1` (`SCALER_STREAM_CONFIGURATION_MAP`, `SENSOR_INFO_ACTIVE_ARRAY_SIZE`), por si hay uno más alto que 720 por cámara.

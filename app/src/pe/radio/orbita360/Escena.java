@@ -119,9 +119,9 @@ public final class Escena {
     private static final int MW = 160, MH = 360;
     private final ByteBuffer copiaMira = ByteBuffer.allocateDirect(MW * MH * 4);
 
-    /** Cada tanto se saca una copia chica de la imagen tal como llega y se mira si son filas o columnas. */
+    /** Al abrir se saca una copia chica de la imagen tal como llega y se mira si son filas o columnas. Al estar seguro se deja: copiarla frena la tarjeta gráfica. */
     private void mirarOrden(long t) {
-        if (juez == null || ultimo == 0 || t - miro < (miradas < 8 ? 250 : 5000)) return;
+        if (juez == null || ultimo == 0 || miradas >= 8 && juez.seguro() || t - miro < (miradas < 8 ? 250 : 5000)) return;
         miro = t; miradas++;
         int[] n = new int[1];
         if (fboMira == 0) {
@@ -181,7 +181,7 @@ public final class Escena {
     void auto(Auto a) { auto = a; requestRender(); }
     void ver(int v, boolean completa) { vista = v; entera = completa; orbita = sube = 0; requestRender(); }
     void ajustes(Ajuste a) {
-        aveDerecha = a.si("ave_derecha"); if (juez == null) juez = new Orden.Juez(a, "orden_pantalla"); espejo = a.si("espejo"); completa = a.si("completa"); guiasDel = a.si("guias_del"); guiasTra = a.si("guias_tra"); invertir = a.si("guias_invertir"); regla = a.si("regla");
+        aveDerecha = a.si("ave_derecha"); if (juez == null) juez = new Orden.Juez(a, "orden_pantalla"); espejo = a.si("espejo"); completa = a.si("completa"); forma = a.num("forma"); guiasDel = a.si("guias_del"); guiasTra = a.si("guias_tra"); invertir = a.si("guias_invertir"); regla = a.si("regla");
         conCarro = a.si("carro");
         requestRender();
     }
@@ -587,6 +587,7 @@ public final class Escena {
     private float tanH, tanV, recX0, recY0, recX1, recY1;
     private boolean alReves;
     private volatile boolean completa = true;
+    private volatile int forma;   // 0 como llega (16:9), 1 en 4:3, 2 en 3:4
     private int modoMapa;   // 1 foto directa, 2 sin curva
 
     /** La foto de la cámara como llega. La de atrás va como en un espejo. */
@@ -595,15 +596,20 @@ public final class Escena {
         boolean lado = k == Calibracion.IZQ || k == Calibracion.DER;
         alReves = k == Calibracion.TRA && espejo;
         recX0 = 24; recX1 = Calibracion.W - 24; recY0 = 6; recY1 = Calibracion.H - 6;
-        float e = 1;   // parte del alto del recuadro que ocupa la foto
+        float e = 1, ex = 1;   // parte del alto y del ancho del recuadro que ocupa la foto
         float asp = (float) pw / ph, w = recX1 - recX0, h = recY1 - recY0;
         // sin aplastar: se recorta lo que no entra, repartiendo la diferencia entre recortar y estirar un poco
         float quiero = h * asp * (lado ? 1.12f : 1.28f);
-        if (completa) {   // entra todo el ancho; lo que sobra del recuadro queda negro, arriba y abajo
+        if (forma > 0) {   // entera y con esa forma; lo que sobra del recuadro queda negro
+            float f = forma == 1 ? 4 / 3f : 3 / 4f, mx = (recX0 + recX1) / 2, my = (recY0 + recY1) / 2;
+            if (asp > f) ex = f / asp; else e = asp / f;
+            recX0 = mx - w / 2 / ex; recX1 = mx + w / 2 / ex; recY0 = my - h / 2 / e; recY1 = my + h / 2 / e;
+        } else if (completa) {   // entra todo el ancho; lo que sobra del recuadro queda negro, arriba y abajo
             e = Math.min(1, h / w * asp * 1.15f);
             float m = (recY0 + recY1) / 2; recY0 = m - h / 2 / e; recY1 = m + h / 2 / e;
         } else if (quiero < w) { float x = c == null ? Calibracion.W / 2f : c.centro[k][0]; x = Math.max(recX0 + quiero / 2, Math.min(recX1 - quiero / 2, x)); recX0 = x - quiero / 2; recX1 = x + quiero / 2; }
-        rect(-1, e, 1, -e, Calibracion.s(alReves ? recX1 : recX0), Calibracion.t(k, Math.max(6, recY0)), Calibracion.s(alReves ? recX0 : recX1), Calibracion.t(k, Math.min(Calibracion.H - 6, recY1)), 1);
+        float x0 = Math.max(24, recX0), x1 = Math.min(Calibracion.W - 24, recX1);
+        rect(-ex, e, ex, -e, Calibracion.s(alReves ? x1 : x0), Calibracion.t(k, Math.max(6, recY0)), Calibracion.s(alReves ? x0 : x1), Calibracion.t(k, Math.min(Calibracion.H - 6, recY1)), 1);
         GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST);
         usarCamara(k, NADA, 1, 0); enviar();
         modoMapa = 1;

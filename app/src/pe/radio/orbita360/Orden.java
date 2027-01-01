@@ -16,6 +16,7 @@ final class Orden {
         Juez(Ajuste a, String clave) { aj = a; this.clave = clave; es = a.num(clave) == 0 ? FILAS : a.num(clave); }
         /** Lo elegido a mano manda; si no, lo averiguado. */
         int vale() { int m = aj.num("orden_camaras"); return m == NO_SE ? es : m; }
+        boolean seguro() { return veces >= 3; }
         void opina(int o) {
             if (o == NO_SE) return;
             veces = o == ultima ? veces + 1 : 1; ultima = o;

@@ -140,6 +140,7 @@ public final class Menu extends Activity {
         si("Recordar mirar alrededor", null, "aviso_mirar");
         titulo("Cada cámara");
         si("Ver la cámara completa", "Todo lo que alcanza a ver, con los bordes redondos del lente. Si está apagado, se recortan los lados para llenar el recuadro", "completa");
+        elegir("Forma de la imagen", "La radio la entrega en 16:9. Si ves las cosas muy anchas, prueba otra: se ve entera, sin recortar. No cambia la vista desde arriba ni los videos", "forma", new int[]{0, 1, 2}, new String[]{"16:9, como llega", "4:3", "3:4"});
         titulo("Cámara de atrás");
         si("Como en un espejo", "Lo que está a tu izquierda se ve a la izquierda", "espejo");
         titulo("Guías");
