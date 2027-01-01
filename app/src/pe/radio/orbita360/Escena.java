@@ -26,7 +26,7 @@ public final class Escena {
     /** El carro que va en la escena. `pv`: proyección × vista en coordenadas del carro; `ojo`: desde dónde se mira, en esas mismas coordenadas. */
     public interface Coche { void nuevoContexto(); boolean mover(boolean[] puertas, boolean izq, boolean der, boolean emergencia, boolean reversa, float kmh, float ruedas, float dt, long t); void dibujar(float[] pv, float[] ojo, int x, int w, int h); }
 
-    private static final float PLANO = 2.2f, LEJOS = 2.6f, BORDE = .14f;
+    private static final float PLANO = 2.2f, LEJOS = 2.6f;
     private static final String VC = "#version 100\nprecision highp float;attribute vec3 p;attribute vec3 q;uniform mat4 m,st;varying vec3 t;"
             + "void main(){t=vec3((st*vec4(q.x,1.-q.y,0.,1.)).xy,q.z);gl_Position=m*vec4(p,1.);}";
     private static final String FC = "#version 100\n#extension GL_OES_EGL_image_external : require\nprecision mediump float;varying highp vec3 t;uniform samplerExternalOES s;uniform vec4 g;"
@@ -291,15 +291,26 @@ public final class Escena {
     }
 
     /**
-     * Debajo del carro ninguna cámara ve: ahí se continúa el piso de afuera, como reflejado en el borde, para que no quede un corte.
-     * Es un relleno, no lo que hay debajo. Deja en `m` el punto del piso que se copia para la cámara `k`.
+     * Fuera del contorno del carro, siempre la imagen real. Adentro ninguna cámara ve: se sostiene el último punto real del borde (lo tapa el carro y {@link #sombra}).
+     * Nunca copiar ni reflejar el piso: un gato al lado del carro salía con dos caras.
      */
     private static void relleno(Calibracion c, int k, float x, float y, float[] m) {
-        float a = Math.abs(x) - c.ancho / 2, b = Math.abs(y) - c.largo / 2;
         m[0] = x; m[1] = y;
-        if (a >= BORDE || b >= BORDE) return;
-        if (k == Calibracion.DEL || k == Calibracion.TRA) m[1] = Math.copySign(c.largo / 2 + b + 2 * (BORDE - b) * Math.min(1, (BORDE - a) / BORDE), k == Calibracion.DEL ? 1 : -1);
-        else m[0] = Math.copySign(c.ancho / 2 + a + 2 * (BORDE - a) * Math.min(1, (BORDE - b) / BORDE), k == Calibracion.DER ? 1 : -1);
+        if (Math.abs(x) >= c.ancho / 2 || Math.abs(y) >= c.largo / 2) return;
+        if (k == Calibracion.DEL || k == Calibracion.TRA) m[1] = k == Calibracion.DEL ? c.largo / 2 : -c.largo / 2;
+        else m[0] = k == Calibracion.DER ? c.ancho / 2 : -c.ancho / 2;
+    }
+
+    /** Lo que nadie ve, debajo del carro: se oscurece de a poco desde el borde hacia adentro. */
+    private void sombra(Calibracion c, float[] m) {
+        float x = c.ancho / 2, y = c.largo / 2, d = .3f;
+        float[][] e = {{-x, -y}, {x, -y}, {x, y}, {-x, y}};
+        int[] a = new int[4], b = new int[4];
+        vaciar();
+        for (int i = 0; i < 4; i++) { a[i] = pt(e[i][0], e[i][1], 0, 0); b[i] = pt(e[i][0] - Math.copySign(d, e[i][0]), e[i][1] - Math.copySign(d, e[i][1]), 0, 1); }
+        for (int i = 0; i < 4; i++) { int n = (i + 1) % 4; cara(a[i], a[n], b[n], b[i]); }
+        cara(b[0], b[1], b[2], b[3]);
+        mezclar(); pintar(m, .05f, .055f, .06f, .88f);
     }
 
     private static Gl.Hecha[][] mallas(Calibracion c) {
@@ -441,6 +452,7 @@ public final class Escena {
     private void ave(Calibracion c, boolean girada) {
         arriba(girada);
         unir(piso, PV);
+        sombra(c, PV);
         radares(c, PV);
         guiasPiso(c, PV, .035f);
         ponerCarro(0, 0, 20);
@@ -546,6 +558,7 @@ public final class Escena {
         Matrix.setLookAtM(V, 0, x, y, z, mx, my, mira[2], 0, 0, 1);
         Matrix.multiplyMM(PV, 0, P, 0, V, 0);
         unir(centro, PV);
+        sombra(c, PV);
         unir(tazon, PV);
         radares(c, PV);
         guiasPiso(c, PV, .03f);
