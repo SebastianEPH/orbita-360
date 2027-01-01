@@ -155,9 +155,15 @@ public final class Principal extends Activity implements Barra.Aviso, Servicio.P
     @Override public void escondida(boolean si) { mirar.setTranslationY(si ? 0 : -px(92)); }
     @Override public void menu() { startActivity(new Intent(this, Menu.class)); }
 
-    /** Tocar la vista de arriba elige la cámara de ese lado. */
+    /** Tocar la vista de arriba elige la cámara de ese lado; tocar el carro vuelve al launcher (o a la app de antes, si va instalada sola). */
     private void tocar(float x, float y) {
         if (!barraAbre(x, y)) barra.abrir(true);
+    }
+    private void salir() {
+        Intent i = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        if (i == null || i.getComponent() == null || i.getComponent().getClassName().equals(Principal.class.getName())) { moveTaskToBack(true); return; }
+        startActivity(i);
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
     }
     private boolean barraAbre(float x, float y) {
         int v = vista(); float a = escena.getWidth() / 3f;
@@ -166,7 +172,7 @@ public final class Principal extends Activity implements Barra.Aviso, Servicio.P
         if (der ? x < 2 * a : x > a) return false;
         x = (der ? x - 2 * a : x) / a; y /= escena.getHeight();
         int b = y < .26f ? Vistas.ADELANTE : y > .76f ? Vistas.ATRAS : x < .3f ? Vistas.IZQUIERDA : x > .7f ? Vistas.DERECHA : -1;
-        if (b < 0) return false;
+        if (b < 0) { salir(); return true; }
         if (b != boton) boton(b);
         return true;
     }
