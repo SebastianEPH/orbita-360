@@ -71,9 +71,12 @@ agregar el caso a `pruebas/ReglasPrueba.java` y correr `pruebas/reglas.sh`. En l
 `Informe`: carpeta `OrbitaInforme/<fecha>` en la raíz del primer USB donde se pueda escribir. Foto de las cámaras tal como llegan, una por cámara, una por vista, `frame_0`, registros, ajustes, calibración propia y la de la app original
 (`/sdcard/3603D`), datos de la cámara y de la radio. En el launcher, `Camara360.informe` abre la cámara y saca las fotos de las vistas. Es lo primero que hay que pedir si algo se ve mal.
 
-## 16:9 o 4:3
-Lo que entrega la radio es 1280×720 por cámara (`frame_0`; el controlador `libsensor_tp2815.so` solo tiene modos 720p y 1080p) y la calibración de los 32 puntos calza sin estirar (2,02 px; 4:3 estirada, 4,15). El 4:3 que ve el dueño es la
-forma en que la app original la dibuja (ver arriba), no otra imagen.
+## 16:9 o 4:3 (cerrado el 01-01-2027, no volver a investigarlo)
+- El dueño tenía razón en que **falta imagen arriba y abajo**: el círculo del lente mide unos 1200 puntos y llegan 720 de alto (60 %). Sale redondo, así que está recortada, no aplastada.
+- **El corte no lo hace la radio.** El chip de entrada (TP2815, `libsensor_tp2815.so`) se programa para una señal de 1280×720 con 750 líneas en total (registros 0x17-0x1d: `00 19 D0 25 … 07 BC`; 1980×750 a 25 fps) y toma las 720 con imagen;
+  las otras 30 son la pausa entre cuadros. Después no hay recorte: desde 0,0 hasta 1280×2880. El resto no viene en el cable: lo decide la electrónica de cada cámara.
+- Con las 4 cámaras a la vez el controlador solo tiene 1280×2880 (HD). 1920×1080, NTSC y PAL existen solo para una cámara sola: por eso las Full HD no se detectan.
+- El 4:3 que ve en la app original es la forma en que ella la dibuja (ver arriba).
 
 ## Falta
 - Probar en la radio: que abra la cámara, el codificador a 1280×2880, la fluidez, y que lleguen los avisos de reversa, timón y sensores. **La original tiene la cámara tomada desde que arranca**: habrá que desactivarla, y no pueden estar las dos.
