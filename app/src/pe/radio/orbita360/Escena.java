@@ -315,15 +315,15 @@ public final class Escena {
     }
 
     /** Lo que nadie ve, debajo del carro: se oscurece de a poco desde el borde hacia adentro. */
-    private void sombra(Calibracion c, float[] m) {
-        float x = c.ancho / 2, y = c.largo / 2, d = .07f;
+    private void sombra(Calibracion c, float[] m, float d, float fuerza) {
+        float x = c.ancho / 2, y = c.largo / 2;
         float[][] e = {{-x, -y}, {x, -y}, {x, y}, {-x, y}};
         int[] a = new int[4], b = new int[4];
         vaciar();
         for (int i = 0; i < 4; i++) { a[i] = pt(e[i][0], e[i][1], 0, 0); b[i] = pt(e[i][0] - Math.copySign(d, e[i][0]), e[i][1] - Math.copySign(d, e[i][1]), 0, 1); }
         for (int i = 0; i < 4; i++) { int n = (i + 1) % 4; cara(a[i], a[n], b[n], b[i]); }
         cara(b[0], b[1], b[2], b[3]);
-        mezclar(); pintar(m, .05f, .055f, .06f, .96f);
+        mezclar(); pintar(m, .05f, .055f, .06f, fuerza);
     }
 
     private static Gl.Hecha[][] mallas(Calibracion c) {
@@ -465,7 +465,7 @@ public final class Escena {
     private void ave(Calibracion c, boolean girada) {
         arriba(girada);
         unir(piso, PV);
-        sombra(c, PV);
+        sombra(c, PV, .5f, .8f);   // desde arriba el carro la tapa casi toda: suave, para que no se note un rectángulo negro
         radares(c, PV);
         guiasPiso(c, PV, .035f);
         ponerCarro(0, 0, 20);
@@ -577,7 +577,7 @@ public final class Escena {
         Matrix.setLookAtM(V, 0, x, y, z, mx, my, mira[2], 0, 0, 1);
         Matrix.multiplyMM(PV, 0, P, 0, V, 0);
         unir(centro, PV);
-        sombra(c, PV);
+        sombra(c, PV, .07f, .96f);
         unir(tazon, PV);
         radares(c, PV);
         guiasPiso(c, PV, .03f);
