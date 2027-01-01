@@ -16,7 +16,7 @@ final class Barra extends View {
     interface Aviso { void boton(int b); void foto(); void menu(); void escondida(boolean si); }
 
     private static final String[] NOMBRE = {"Adelante", "Atrás", "Izquierda", "Derecha", "Llantas", "3D", "Foto", "Ajustes"};
-    private static final int N = NOMBRE.length, FOTO = 6, CLARO = 0xFFF2F5F7, AZUL = 0xFF1E7BEA;
+    private static final int N = NOMBRE.length, FOTO = 6, CLARO = 0xFFF2F5F7, AZUL = 0xFF1E7BEA, PLACA = 0xFFC3CAD1;
     private static final int[] FOTOS = {R.drawable.vista_adelante, R.drawable.vista_atras, R.drawable.vista_izquierda, R.drawable.vista_derecha, R.drawable.vista_llantas, R.drawable.vista_libre};
     private final Bitmap[] foto = new Bitmap[FOTOS.length];
     private final RectF donde = new RectF();
@@ -66,7 +66,9 @@ final class Barra extends View {
             if (es || i == apretado) { p.setStyle(Paint.Style.FILL); p.setColor(es ? AZUL : 0x30FFFFFF); c.drawRoundRect(x + 4 * d, 8 * d, x + a - 4 * d, h - 8 * d, 18 * d, 18 * d, p); }
             if (i < FOTOS.length) {   // el carro del dueño visto desde ese lado
                 Bitmap b = foto[i];
-                float k = Math.min((a - 22 * d) / b.getWidth(), (h - 50 * d) / b.getHeight()), w = b.getWidth() * k / 2, y = b.getHeight() * k / 2, m = 11 * d + (h - 50 * d) / 2;
+                float k = Math.min((a - 28 * d) / b.getWidth(), (h - 56 * d) / b.getHeight()), w = b.getWidth() * k / 2, y = b.getHeight() * k / 2, m = 14 * d + (h - 56 * d) / 2;
+                // El carro es gris oscuro: va sobre una placa clara, si no se pierde en la barra
+                p.setStyle(Paint.Style.FILL); p.setColor(PLACA); c.drawRoundRect(x + 9 * d, 12 * d, x + a - 9 * d, h - 40 * d, 12 * d, 12 * d, p);
                 donde.set(x + a / 2 - w, m - y, x + a / 2 + w, m + y);
                 p.setColor(0xFFFFFFFF); c.drawBitmap(b, null, donde, p);
             } else { c.save(); c.translate(x + a / 2, h / 2 - 12 * d); c.scale(1.35f * d, 1.35f * d); icono(c, i); c.restore(); }
