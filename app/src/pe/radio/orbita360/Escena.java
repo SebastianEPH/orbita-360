@@ -102,16 +102,19 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
     }
     void foto(Foto f) { pedida = f; requestRender(); }
 
+    /** La imagen quedó amarrada a esta pantalla y ninguna otra la puede usar: hay que crear una nueva. */
+    volatile boolean amarrada;
+
     /** Suelta la imagen de la cámara antes de pausar: la grabación sigue sin la pantalla. */
     void dormir() {
         CountDownLatch l = new CountDownLatch(1);
         queueEvent(() -> { soltar(); l.countDown(); });
-        try { l.await(800, TimeUnit.MILLISECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        try { if (!l.await(800, TimeUnit.MILLISECONDS)) amarrada = true; } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         onPause();
     }
 
     private void soltar() {
-        if (tex != null && unida) try { tex.detachFromGLContext(); } catch (RuntimeException e) { Log.w("Escena", "soltar", e); }
+        if (tex != null && unida) try { tex.detachFromGLContext(); } catch (RuntimeException e) { amarrada = true; Log.w("Escena", "soltar", e); }
         unida = false;
     }
 

@@ -61,9 +61,7 @@ public final class Servicio extends Service implements SensorEventListener {
         almacen = new Almacen(this);
         cal = almacen.cargar();
         if (cal == null && almacen.calibracionNueva() != null) try { cal = almacen.importar(almacen.calibracionNueva()); } catch (Exception e) { Log.w("Servicio", "calibración del USB", e); }
-        imagen = new SurfaceTexture(false);
-        imagen.setDefaultBufferSize(Calibracion.W, Calibracion.H * 4);
-        pantallaS = new Surface(imagen);
+        nuevaImagen();
         montar();
         IntentFilter f = new IntentFilter(Auto.ACCION);
         f.addAction(Auto.ACCION_DATOS); f.addAction(CONTACTO);
@@ -76,6 +74,19 @@ public final class Servicio extends Service implements SensorEventListener {
         if (s != null) sensores.registerListener(this, s, SensorManager.SENSOR_DELAY_NORMAL);
         yo = this;
         abrirCamara();
+    }
+
+    private void nuevaImagen() {
+        imagen = new SurfaceTexture(false);
+        imagen.setDefaultBufferSize(Calibracion.W, Calibracion.H * 4);
+        pantallaS = new Surface(imagen);
+    }
+
+    /** La imagen anterior quedó inservible (pantalla en negro): se arma todo de nuevo con otra. */
+    void otraImagen() {
+        ui.removeCallbacks(rearmar);
+        camara.terminar(); grabador.terminar();
+        nuevaImagen(); montar(); abrirCamara();
     }
 
     private void montar() {

@@ -107,6 +107,9 @@ public final class Principal extends Activity implements Barra.Aviso, Servicio.P
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); }
 
+    /** «Atrás» la manda al fondo sin cerrarla: así la próxima reversa la abre al instante. */
+    @Override public void onBackPressed() { moveTaskToBack(true); }
+
     @Override protected void onStop() {
         visible = false;
         for (Runnable x : new Runnable[]{conectar, finVuelta, reloj, alFondoQuieta}) escena.removeCallbacks(x);
@@ -114,6 +117,7 @@ public final class Principal extends Activity implements Barra.Aviso, Servicio.P
         Servicio s = Servicio.yo;
         if (s != null) { s.desconectar(this); s.imagen.setOnFrameAvailableListener(null); }
         escena.dormir();
+        if (escena.amarrada) { escena.amarrada = false; if (s != null) s.otraImagen(); }
         super.onStop();
     }
 
