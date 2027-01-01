@@ -156,6 +156,10 @@ public final class Menu extends Activity {
     }
 
     private void ajustes() {
+        if (Informe.lanzador != null) {   // solo dentro del launcher: sola, la app no tiene un carro antes de la cámara
+            titulo("Al tocar el carro");
+            elegir("Cómo se abre la cámara", "Si la abre el carro, por ejemplo en reversa, siempre va directo a la cámara que toca", "apertura", new int[]{0, 1}, new String[]{"El carro gira y se va al costado", "El carro se queda y aparece el lugar en 3D"});
+        }
         titulo("Abrir la cámara sola");
         si("Al poner reversa", null, "abrir_reversa");
         elegir("Maniobra: solo por debajo de", "Después de la reversa la cámara sigue abierta aunque cambies de palanca. Pasar por neutro no cambia nada. Termina en P con el freno de mano, al poner el freno de mano estando en neutro, o al pasar esta velocidad", "maniobra_hasta", new int[]{10, 15, 20, 25}, new String[]{"10 km/h", "15 km/h", "20 km/h", "25 km/h"});

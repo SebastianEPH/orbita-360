@@ -64,6 +64,8 @@ La imagen entera, estirada a lo alto hasta llenar el recuadro de 853×800, sin r
 - Abajo a la derecha, la palanca (`Palanca`, P R N D S). **No volver a poner el mensaje «Mira siempre alrededor»**: le estorba.
 - Arriba a la izquierda: grabando, solo el punto rojo; si no graba, «○ Grabación apagada» en su recuadro gris. No cambiar ese mensaje.
 - Barra: Adelante, Atrás, Izquierda, Derecha, Llantas, 3D, Foto y Ajustes, con su nombre. Las fotos de los botones llevan el gris oscuro del carro (`herramientas/iconos.html` + `recortar.py`) y **la barra casi no tiene fondo** (`Barra.FONDO`, 20 %, pedido del dueño: le tapaba la imagen). El carro se distingue por un halo claro y las letras, blancas, por su sombra. Rechazados: fondo oscuro (el carro se perdía) y una placa clara detrás de cada carro. El botón elegido va en blanco con letras oscuras, como la palanca (el azul no le convenció). No volver a ninguna de las dos. Un toque, una vista. Las demás vistas de la app original se quitaron porque no las usa.
+- **Dos diseños para abrirla tocando el carro** (menú → Ajustes → «Al tocar el carro», ajuste `apertura`; de fábrica, 0): 0 = el carro gira y se va al costado; 1 = el carro se queda como está y aparece el lugar en 3D (`Escena.desde` y `enSitio`, con la misma cámara que `Carro3D.camara`: si cambia una, cambiar la otra).
+  Si la abre el carro, siempre la 0. Lo que ninguna cámara ve se pinta del color del cielo del launcher (`Escena.cielo`).
 - Vistas 3D: nunca giran solas; manda el dedo (un dedo gira y sube, dos acercan). Solo la presentación al abrir da una vuelta, y se corta al tocar.
 
 ## Reglas: cuándo se abre y se cierra la cámara

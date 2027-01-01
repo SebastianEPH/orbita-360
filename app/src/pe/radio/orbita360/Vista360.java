@@ -90,8 +90,11 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     }
 
     /** Empieza a verse. */
-    public void arrancar(boolean delCarro) {
+    public void arrancar(boolean delCarro) { arrancar(delCarro, null); }
+    /** `sitio`: desde dónde se estaba viendo el carro, para mostrar el lugar en 3D a su alrededor ({@link Escena#desde}). */
+    public void arrancar(boolean delCarro, float[] sitio) {
         if (visible) return;
+        if (sitio != null) { this.sitio = sitio; boton = Vistas.LIBRE; entera = false; escena.desde(sitio); }
         visible = true; this.delCarro = delCarro; desde = SystemClock.uptimeMillis();
         pedir();
         escena.ajustes(aj);
@@ -101,6 +104,9 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         quieta();
     }
     private boolean delCarro;
+    private float[] sitio;
+    /** La persona eligió que, al tocarlo, el carro se quede donde está. */
+    public boolean enSuSitio() { return aj.num("apertura") == 1; }
     private long desde;
 
     private final Runnable conectar = new Runnable() { public void run() {
@@ -135,6 +141,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         if (sesion != null) sesion.terminar();
         for (Runnable x : new Runnable[]{conectar, finVuelta, reloj, alFondoQuieta}) removeCallbacks(x);
         dando = false;
+        if (quitada && sitio != null) { sitio = null; boton = Vistas.ADELANTE; }   // la próxima vez empieza de nuevo
         if (unido != null) { if (quitada) unido.desconectar(this); else unido.pausar(this); if (unido.imagen != null) unido.imagen.setOnFrameAvailableListener(null); }
         revisar();
     }
@@ -159,7 +166,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
 
     private void mostrar() {
         int v = vista();
-        escena.ver(v, entera);
+        if (sitio != null && boton == Vistas.LIBRE) escena.desde(sitio); else { sitio = null; escena.ver(v, entera); }
         barra.estado(boton);
         nombre.setText(Vistas.nombre(v));
         nombre.animate().cancel(); nombre.setAlpha(1);
@@ -192,7 +199,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
 
     // ======================= lo que avisa el servicio =======================
     @Override public void carro(Auto a) { escena.auto(a); palanca.poner(a.palanca); }
-    @Override public void ir(int b) { if (dando) { dando = false; removeCallbacks(finVuelta); } boton = Math.min(b, Vistas.DE.length - 1); entera = false; mostrar(); }
+    @Override public void ir(int b) { if (dando) { dando = false; removeCallbacks(finVuelta); } boton = Math.min(b, Vistas.DE.length - 1); entera = false; sitio = null; mostrar(); }
     @Override public void calibrada(Calibracion k) { escena.calibracion(k); }
     @Override public void alFondo() { casa.salir(); }
 

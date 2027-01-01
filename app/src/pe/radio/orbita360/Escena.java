@@ -70,7 +70,8 @@ public final class Escena {
     private final Coche carro;
     private int progC, progL, ancho = 1, alto = 1;
     private float aparece = 1;   // 0 = solo el carro sobre negro, 1 = las cámaras del todo
-    private Gl.Malla[] tazon, centro, piso, solo;
+    private Gl.Malla[] tazon, centro, piso, solo, suelo;
+    private Gl.Malla cielo;
     private final float[] P = new float[16], V = new float[16], PV = new float[16];
     private final float[] ojo = {0, -6.6f, 3.8f}, mira = {0, 1, .3f}, ojo0 = new float[3], mira0 = new float[3], ojo1 = new float[3], mira1 = new float[3];
     private float viaje = 1;
@@ -147,7 +148,25 @@ public final class Escena {
     void auto(Auto a) { auto = a; requestRender(); }
     void ver(int v, boolean completa) { ver(v, completa, false); }
     /** `gira`: da vueltas sola (solo la presentación al abrir). Si no, el carro se queda quieto y manda el dedo. */
-    void ver(int v, boolean completa, boolean gira) { vista = v; entera = completa; this.gira = gira; orbita = sube = 0; acerca = 1; requestRender(); }
+    /**
+     * El lugar en 3D alrededor del carro tal como se estaba viendo en el launcher: mismo ángulo, tamaño y sitio en la pantalla. Después manda el dedo.
+     * `s`: rumbo (0 = de frente, 90 = lado izquierdo) y altura en grados, distancia, campo en grados, cuánto va corrido a la izquierda y hacia abajo, y el color del cielo.
+     */
+    void desde(float[] s) {
+        if (sitio != s) { orbita = sube = 0; acerca = 1; }
+        sitio = s; entera = gira = false; vista = Vistas.VUELTA; requestRender();
+    }
+    private volatile float[] sitio;
+    /** Cómo quedó el carro después de girarlo con el dedo, o null si se está viendo otra cosa. */
+    public float[] sitioAhora() {
+        float[] s = sitio;
+        return s == null ? null : new float[]{s[0] + orbita, Math.max(SITIO_BAJO, Math.min(86, s[1] + sube)), s[2] * acerca, s[3], s[4], s[5]};
+    }
+    private static final float SITIO_BAJO = 4;
+    /** Ya se puede mostrar el lugar en 3D con el carro: hay calibración y no se pidió ocultar el carro. */
+    public boolean listaEn3D() { return deCual != null && deCual == cal && conCarro; }
+
+    void ver(int v, boolean completa, boolean gira) { sitio = null; vista = v; entera = completa; this.gira = gira; orbita = sube = 0; acerca = 1; requestRender(); }
     private volatile boolean gira;
     private float acerca = 1, pinza;
     void ajustes(Ajuste a) {
@@ -196,7 +215,7 @@ public final class Escena {
         int[] n = new int[1];
         GLES30.glGenTextures(1, n, 0); texId = n[0];
         if (unida) { amarrada = true; unida = false; tex = null; }
-        puesta = null; tazon = centro = piso = solo = null;
+        puesta = null; tazon = centro = piso = solo = suelo = null; cielo = null;
         Arrays.fill(rueda, null);
         preparar();
     }
@@ -204,7 +223,8 @@ public final class Escena {
     private void preparar() {
         Calibracion c = deCual; Gl.Hecha[][] m = hecha;
         if (c == null || m == null || c == puesta) return;
-        tazon = subir(m[0]); centro = subir(m[1]); piso = subir(m[2]); solo = subir(m[3]);
+        tazon = subir(m[0]); centro = subir(m[1]); piso = subir(m[2]); solo = subir(m[3]); suelo = subir(m[4]);
+        cielo = new Gl.Malla(); cielo.subir(m[5][0].v, m[5][0].nv, m[5][0].i, m[5][0].ni);
         puesta = c;
     }
     private static Gl.Malla[] subir(Gl.Hecha[] h) { Gl.Malla[] r = new Gl.Malla[4]; for (int k = 0; k < 4; k++) { r[k] = new Gl.Malla(); r[k].subir(h[k].v, h[k].nv, h[k].i, h[k].ni); } return r; }
@@ -363,7 +383,26 @@ public final class Escena {
             for (int i = 0; i < vueltas; i++) { int p = (j * vueltas + i) * 3; xyz[p] = r[i][0] + r[i][2] * d; xyz[p + 1] = r[i][1] + r[i][3] * d; xyz[p + 2] = z; }
         }
         return new Gl.Hecha[][]{porCamara(c, xyz, vueltas, pasos + 1, true, true), porCamara(c, reja(-mx, -my, mx, my, 40, 90), 40, 90, false, true),
-                porCamara(c, reja(-3.4f, -5.9f, 3.4f, 5.9f, 86, 148), 86, 148, false, true), porCamara(c, reja(-4.2f, -6.4f, 4.2f, 6.4f, 106, 160), 106, 160, false, false)};
+                porCamara(c, reja(-3.4f, -5.9f, 3.4f, 5.9f, 86, 148), 86, 148, false, true), porCamara(c, reja(-4.2f, -6.4f, 4.2f, 6.4f, 106, 160), 106, 160, false, false),
+                porCamara(c, reja(-8, -9.5f, 8, 9.5f, 100, 120), 100, 120, false, true), {cielo(c, xyz, vueltas, pasos + 1)}};
+    }
+
+    /** La parte del tazón que ninguna cámara alcanza a ver y su borde de arriba: se pinta del color del cielo, sin corte. */
+    private static Gl.Hecha cielo(Calibracion c, float[] xyz, int nx, int ny) {
+        float[] v = new float[nx * ny * 6], w = new float[4], o = new float[3];
+        for (int i = 0; i < nx * ny; i++) {
+            float x = xyz[i * 3], y = xyz[i * 3 + 1], z = xyz[i * 3 + 2], s = 0, h = 0;
+            if (z > 0) { pesos(c, x, y, w); for (int k = 0; k < 4; k++) { c.punto(k, x, y, z, o); s += w[k] * o[2]; h += w[k]; } s /= h; } else s = 1;
+            float b = Math.max(0, Math.min(1, (ny - 1 - i / nx) / 14f)), q = Math.min(b * b * (3 - 2 * b), Math.max(0, Math.min(1, (s - .1f) / .8f)));
+            System.arraycopy(xyz, i * 3, v, i * 6, 3); v[i * 6 + 5] = 1 - q;
+        }
+        int[] ix = new int[nx * ny * 6]; int n = 0;
+        for (int j = 0; j < ny - 1; j++) for (int i = 0; i < nx; i++) {
+            int i1 = (i + 1) % nx, a = j * nx + i, b = j * nx + i1, e = a + nx, f = b + nx;
+            if (v[a * 6 + 5] + v[b * 6 + 5] + v[e * 6 + 5] + v[f * 6 + 5] < .01f) continue;
+            for (int p : new int[]{a, b, e, e, b, f}) ix[n++] = p;
+        }
+        return new Gl.Hecha(v, v.length, ix, n);
     }
 
     private static float[] reja(float x0, float y0, float x1, float y1, int nx, int ny) {
@@ -578,7 +617,24 @@ public final class Escena {
         return gira || viaje < 1;
     }
 
+    /** La misma cuenta que Carro3D.camara, llevada a los ejes de aquí: así el carro no se mueve ni un punto al pasar del launcher a la cámara. */
+    private void enSitio(Calibracion c, float[] s) {
+        sube = Math.max(SITIO_BAJO - s[1], Math.min(86 - s[1], sube));
+        float[] q = {s[0] + orbita, s[1] + sube, s[2] * acerca};
+        double a = Math.toRadians(q[0]), e = Math.toRadians(q[1]);
+        float x = (float) (-Math.sin(a) * Math.cos(e) * q[2]), y = (float) (Math.cos(a) * Math.cos(e) * q[2]) - .02f, z = Math.max(.12f, (float) Math.sin(e) * q[2] + .72f);
+        float al = (float) Math.tan(Math.toRadians(s[3] / 2)), an = al * pw / ph, cx = an * 2 * s[4], cy = -al * 2 * s[5];
+        Matrix.frustumM(P, 0, -an + cx, an + cx, -al - cy, al - cy, 1, 130);
+        Matrix.setLookAtM(V, 0, x, y, z, 0, -.02f, .72f, 0, 0, 1);
+        Matrix.multiplyMM(PV, 0, P, 0, V, 0);
+        GLES30.glClearColor(s[6], s[7], s[8], 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT);
+        unir(suelo, PV);   // se mira desde más lejos que en la vista 3D: el piso sigue hasta quien mira
+        alrededor(c, x, y, z);
+    }
+
     private void tresD(Calibracion c) {
+        float[] s = sitio;
+        if (s != null) { enSitio(c, s); return; }
         double a = Math.toRadians(orbita + girando), cs = Math.cos(a), sn = Math.sin(a);
         float x = (float) (ojo[0] * cs - ojo[1] * sn), y = (float) (ojo[0] * sn + ojo[1] * cs), z;
         float mx = (float) (mira[0] * cs - mira[1] * sn), my = (float) (mira[0] * sn + mira[1] * cs);
@@ -594,10 +650,20 @@ public final class Escena {
         Matrix.setLookAtM(V, 0, x, y, z, mx, my, mira[2], 0, 0, 1);
         Matrix.multiplyMM(PV, 0, P, 0, V, 0);
         unir(centro, PV);
+        alrededor(c, x, y, z);
+    }
+
+    private void alrededor(Calibracion c, float x, float y, float z) {
         sombra(c, PV, .08f, .96f);
         // la pared del tazón que queda entre quien mira y el carro se ve por afuera: no se dibuja, para que no tape lo de adentro
         GLES30.glEnable(GLES30.GL_CULL_FACE); GLES30.glCullFace(GLES30.GL_BACK); GLES30.glFrontFace(GLES30.GL_CW);
         unir(tazon, PV);
+        float[] s = sitio;
+        if (s != null && s.length > 8 && cielo != null) {
+            mezclar(); GLES30.glUseProgram(progL);
+            GLES30.glUniformMatrix4fv(Gl.u(progL, "m"), 1, false, PV, 0); GLES30.glUniform4f(Gl.u(progL, "c"), s[6], s[7], s[8], 1);
+            cielo.dibujar();
+        }
         GLES30.glFrontFace(GLES30.GL_CCW); GLES30.glDisable(GLES30.GL_CULL_FACE);
         radares(c, PV);
         guiasPiso(c, PV, .03f);
