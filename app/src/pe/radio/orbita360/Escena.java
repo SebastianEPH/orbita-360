@@ -96,7 +96,7 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
     void auto(Auto a) { auto = a; requestRender(); }
     void ver(int v, boolean completa) { vista = v; entera = completa; orbita = sube = 0; requestRender(); }
     void ajustes(Ajuste a) {
-        aveDerecha = a.si("ave_derecha"); espejo = a.si("espejo"); guiasDel = a.si("guias_del"); guiasTra = a.si("guias_tra"); invertir = a.si("guias_invertir"); regla = a.si("regla");
+        aveDerecha = a.si("ave_derecha"); espejo = a.si("espejo"); completa = a.si("completa"); guiasDel = a.si("guias_del"); guiasTra = a.si("guias_tra"); invertir = a.si("guias_invertir"); regla = a.si("regla");
         conCarro = a.si("carro");
         requestRender();
     }
@@ -458,6 +458,7 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
     private float[] f3 = new float[3], r3 = new float[3], u3 = new float[3];
     private float tanH, tanV, recX0, recY0, recX1, recY1;
     private boolean alReves;
+    private volatile boolean completa = true;
     private int modoMapa;   // 1 foto directa, 2 sin curva
 
     /** La foto de la cámara como llega. La de atrás va como en un espejo. */
@@ -466,11 +467,15 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
         boolean lado = k == Calibracion.IZQ || k == Calibracion.DER;
         alReves = k == Calibracion.TRA && espejo;
         recX0 = 24; recX1 = Calibracion.W - 24; recY0 = 6; recY1 = Calibracion.H - 6;
+        float e = 1;   // parte del alto del recuadro que ocupa la foto
         float asp = (float) pw / ph, w = recX1 - recX0, h = recY1 - recY0;
         // sin aplastar: se recorta lo que no entra, repartiendo la diferencia entre recortar y estirar un poco
         float quiero = h * asp * (lado ? 1.12f : 1.28f);
-        if (quiero < w) { float x = c == null ? Calibracion.W / 2f : c.centro[k][0]; x = Math.max(recX0 + quiero / 2, Math.min(recX1 - quiero / 2, x)); recX0 = x - quiero / 2; recX1 = x + quiero / 2; }
-        rect(-1, 1, 1, -1, Calibracion.s(alReves ? recX1 : recX0), Calibracion.t(k, recY0), Calibracion.s(alReves ? recX0 : recX1), Calibracion.t(k, recY1), 1);
+        if (completa) {   // entra todo el ancho; lo que sobra del recuadro queda negro, arriba y abajo
+            e = Math.min(1, h / w * asp * 1.15f);
+            float m = (recY0 + recY1) / 2; recY0 = m - h / 2 / e; recY1 = m + h / 2 / e;
+        } else if (quiero < w) { float x = c == null ? Calibracion.W / 2f : c.centro[k][0]; x = Math.max(recX0 + quiero / 2, Math.min(recX1 - quiero / 2, x)); recX0 = x - quiero / 2; recX1 = x + quiero / 2; }
+        rect(-1, e, 1, -e, Calibracion.s(alReves ? recX1 : recX0), Calibracion.t(k, Math.max(6, recY0)), Calibracion.s(alReves ? recX0 : recX1), Calibracion.t(k, Math.min(Calibracion.H - 6, recY1)), 1);
         GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST);
         usarCamara(NADA, 1, 0); enviar(cuadro);
         modoMapa = 1;

@@ -138,6 +138,8 @@ public final class Menu extends Activity {
         si("Mostrar el carro", null, "carro");
         si("Vuelta al abrir", "El carro gira unos segundos al abrir la cámara a mano", "vuelta_inicio");
         si("Recordar mirar alrededor", null, "aviso_mirar");
+        titulo("Cada cámara");
+        si("Ver la cámara completa", "Todo lo que alcanza a ver, con los bordes redondos del lente. Si está apagado, se recortan los lados para llenar el recuadro", "completa");
         titulo("Cámara de atrás");
         si("Como en un espejo", "Lo que está a tu izquierda se ve a la izquierda", "espejo");
         titulo("Guías");
