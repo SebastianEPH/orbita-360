@@ -32,6 +32,7 @@ App de cámara 360 propia para la autorradio del dueño (NWD K4811, Unisoc UIS85
   Un objeto alto cerca de una esquina solo sale entero si la unión no lo cruza. `Calibracion.java` y `../config-360-rav4/auto/fotos.py` deben calcular lo mismo.
 - **Vista 3D**: la pared del tazón que queda entre quien mira y el carro no se dibuja (pedido del dueño: le tapaba lo de adentro).
 - **Fotos para calibrar** (`Sesion`): una cada 2 a 30 s, al USB, en `OrbitaCalibracion/<fecha>/`. Toma la imagen del procesador; si no llega, la de la pantalla.
+- **La calibración del USB se pone sola si su `fecha` es más nueva** (`Almacen.calibracionMasNueva`): la radio se quedó con la antigua y el tanque salía partido aunque en la vista previa no. Al cambiar la calibración, copiarla también a `Orbita360/` del USB.
 - **calibracion.json** lo genera `auto/orbita.py` en `../config-360-rav4` a partir de los 32 puntos. La app no recalcula nada: así lo que se ve al calibrar es lo que se ve en la radio.
 - **Avisos del carro**: `com.percherry.roundadas.LOOK_AROUND_360_CAN[_DataEvent]` con textos JSON (`gear_box`, `light`, `double_flash`, `speed`, `steering_wheel`, `door`, `radar`) y `com.nwd.action.ACTION_MCU_STATE_CHANGE` (contacto). Sacados del APK original.
 - **Iconos**: se leen del APK original instalado en la radio (`getResourcesForApplication`); si no está, `Iconos` los dibuja. No copiar los originales aquí.

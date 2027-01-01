@@ -105,6 +105,15 @@ final class Almacen {
 
     File calibracionNueva() { for (File d : entradas()) { File f = new File(d, "calibracion.json"); if (f.canRead()) return f; } return null; }
 
+    /** La del USB si es más nueva que la que hay puesta y que la anterior (si la persona volvió atrás, no se le insiste). null = nada que cambiar. */
+    File calibracionMasNueva() {
+        String tengo = "";
+        for (File f : new File[]{calibracion(), anterior()}) if (f.exists()) try { String x = new Calibracion(leer(f)).fecha; if (x.compareTo(tengo) > 0) tengo = x; } catch (Exception e) { }
+        File mejor = null;
+        for (File d : entradas()) { File f = new File(d, "calibracion.json"); if (f.canRead()) try { String x = new Calibracion(leer(f)).fecha; if (x.compareTo(tengo) > 0) { tengo = x; mejor = f; } } catch (Exception e) { } }
+        return mejor;
+    }
+
     Calibracion cargar() {
         for (File f : new File[]{calibracion(), anterior()}) if (f.exists()) try { return new Calibracion(leer(f)); } catch (Exception e) { android.util.Log.e("Almacen", "calibración " + f, e); }
         return null;

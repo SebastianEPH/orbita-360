@@ -1,5 +1,6 @@
 package pe.radio.orbita360;
 
+import java.io.File;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -69,6 +70,7 @@ public final class Servicio extends Service implements SensorEventListener {
         almacen = new Almacen(this);
         cal = almacen.cargar();
         if (cal == null && almacen.calibracionNueva() != null) try { cal = almacen.importar(almacen.calibracionNueva()); } catch (Exception e) { Log.w("Servicio", "calibración del USB", e); }
+        traerCalibracion();
         nuevaImagen();
         montar();
         IntentFilter f = new IntentFilter(Auto.ACCION);
@@ -82,6 +84,13 @@ public final class Servicio extends Service implements SensorEventListener {
         if (s != null) sensores.registerListener(this, s, SensorManager.SENSOR_DELAY_NORMAL);
         yo = this;
         abrirCamara();
+    }
+
+    /** Si el USB trae una calibración más nueva, se pone sola: el dueño la dejó en el USB para eso y se quedaba con la antigua sin saberlo. */
+    private void traerCalibracion() {
+        File f = almacen.calibracionMasNueva();
+        if (f == null) return;
+        try { calibrar(almacen.importar(f)); Registro.anotar("calibración más nueva traída del USB: " + cal.fecha); } catch (Exception e) { Registro.falla("calibración del USB", e); }
     }
 
     private void nuevaImagen() {
@@ -200,6 +209,7 @@ public final class Servicio extends Service implements SensorEventListener {
     private final BroadcastReceiver memoria = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) {
         if (Intent.ACTION_MEDIA_EJECT.equals(i.getAction()) && grabador != null) grabador.parar();
         ui.postDelayed(Servicio.this::grabarSiToca, 2500);
+        if (Intent.ACTION_MEDIA_MOUNTED.equals(i.getAction())) ui.postDelayed(Servicio.this::traerCalibracion, 2000);
     } };
 
     /** 1 = contacto puesto; 3, 2 y 0 = apagándose. */

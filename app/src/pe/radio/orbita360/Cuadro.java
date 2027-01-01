@@ -29,7 +29,7 @@ import java.util.function.IntUnaryOperator;
  */
 public final class Cuadro {
     private static final int TXT = 0xFFF2F5F7, DIM = 0xB3F2F5F7, CAJA = 0xFF1A2026, LINEA = 0x24FFFFFF, AZUL = 0xFF1E8CFF, BLANCO = 0xFFFFFFFE;
-    public static final int COLORES = 0, CAMARA = 1, OBD = 2, INFORME = 3, BAJAR = 4, FLECHA = 5, CERRAR = 6, PUESTO = 7, LIBRE = 8;
+    public static final int COLORES = 0, CAMARA = 1, OBD = 2, INFORME = 3, BAJAR = 4, FLECHA = 5, CERRAR = 6, PUESTO = 7, LIBRE = 8, LUZ = 9;
 
     /** Un renglón del menú. */
     public static final class Fila { final int icono; final String titulo, detalle; final Runnable toca; public Fila(int icono, String titulo, String detalle, Runnable toca) { this.icono = icono; this.titulo = titulo; this.detalle = detalle; this.toca = toca; } }
@@ -43,14 +43,15 @@ public final class Cuadro {
 
     // ======================= los tres tipos =======================
     /** Un aviso o una pregunta. `si`: el botón azul; `no`: el otro, o null si no hace falta. */
-    public void aviso(String titulo, String mensaje, String si, Runnable alSi, String no) {
+    public void aviso(String titulo, String mensaje, String si, Runnable alSi, String no) { aviso(titulo, mensaje, si, alSi, no, null); }
+    public void aviso(String titulo, String mensaje, String si, Runnable alSi, String no, Runnable alNo) {
         if (!sePuede()) return;
         LinearLayout v = caja();
         v.setPadding(px(32), px(28), px(32), px(26));
         v.addView(texto(titulo, 24, TXT, true));
         if (mensaje != null) { TextView m = texto(mensaje, 18, DIM, false); m.setLineSpacing(px(4), 1); m.setPadding(0, px(12), 0, 0); v.addView(m); }
         LinearLayout b = new LinearLayout(act); b.setGravity(Gravity.END); b.setPadding(0, px(26), 0, 0);
-        if (no != null) b.addView(boton(no, false, null));
+        if (no != null) b.addView(boton(no, false, alNo));
         b.addView(boton(si, true, alSi));
         v.addView(b, new LinearLayout.LayoutParams(-1, -2));
         mostrar(v, 600);
@@ -184,6 +185,8 @@ public final class Cuadro {
                 case INFORME:
                     t.moveTo(-7, -10); t.lineTo(2, -10); t.lineTo(7, -5); t.lineTo(7, 10); t.lineTo(-7, 10); t.close(); t.moveTo(2, -10); t.lineTo(2, -5); t.lineTo(7, -5); t.moveTo(-3.5f, 1); t.lineTo(3.5f, 1); t.moveTo(-3.5f, 5); t.lineTo(3.5f, 5); break;
                 case BAJAR: t.moveTo(0, -9.5f); t.lineTo(0, 4); t.moveTo(-5, -1); t.lineTo(0, 4); t.lineTo(5, -1); t.moveTo(-9, 4.5f); t.lineTo(-9, 9.5f); t.lineTo(9, 9.5f); t.lineTo(9, 4.5f); break;
+                case LUZ:   // faro con sus rayos
+                    t.moveTo(1, -7); t.cubicTo(-12, -8, -12, 8, 1, 7); t.close(); for (int i = -1; i <= 1; i++) { t.moveTo(4.5f, i * 5); t.lineTo(10, i * 5 + 1.5f); } break;
                 case FLECHA: t.moveTo(-3, -6.5f); t.lineTo(3.5f, 0); t.lineTo(-3, 6.5f); break;
                 case CERRAR: t.moveTo(-8, -8); t.lineTo(8, 8); t.moveTo(8, -8); t.lineTo(-8, 8); break;
                 case PUESTO: c.drawCircle(0, 0, 9, p); p.setStyle(Paint.Style.FILL); c.drawCircle(0, 0, 4.8f, p); return;
