@@ -152,7 +152,7 @@ final class Carro implements Escena.Coche {
         return s;
     }
 
-    @Override public void dibujar(float[] pv, float[] o) {
+    @Override public void dibujar(float[] pv, float[] o, int x, int w, int h) {
         Datos d = datos;
         if (d == null || prog == 0) return;
         if (!subido) subir(d);

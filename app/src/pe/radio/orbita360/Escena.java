@@ -24,7 +24,7 @@ public final class Escena {
     /** Dónde se dibuja: una pantalla propia ({@link EscenaVista}) o el dibujo 3D del launcher. */
     public interface Lienzo { void pedir(); void encolar(Runnable r); }
     /** El carro que va en la escena. `pv`: proyección × vista en coordenadas del carro; `ojo`: desde dónde se mira, en esas mismas coordenadas. */
-    public interface Coche { void nuevoContexto(); boolean mover(boolean[] puertas, boolean izq, boolean der, boolean emergencia, boolean reversa, float kmh, float ruedas, float dt, long t); void dibujar(float[] pv, float[] ojo); }
+    public interface Coche { void nuevoContexto(); boolean mover(boolean[] puertas, boolean izq, boolean der, boolean emergencia, boolean reversa, float kmh, float ruedas, float dt, long t); void dibujar(float[] pv, float[] ojo, int x, int w, int h); }
 
     private static final float PLANO = 2.2f, LEJOS = 2.6f, BORDE = .14f;
     private static final String VC = "#version 100\nprecision highp float;attribute vec3 p;attribute vec3 q;uniform mat4 m,st;varying vec3 t;"
@@ -60,7 +60,6 @@ public final class Escena {
     private int progC, progL, ancho = 1, alto = 1;
     private float aparece = 1;   // 0 = solo el carro sobre negro, 1 = las cámaras del todo
     private Gl.Malla[] tazon, centro, piso, solo;
-    private final Gl.Malla cuadro = new Gl.Malla(), trazo = new Gl.Malla();
     private final float[] P = new float[16], V = new float[16], PV = new float[16];
     private final float[] ojo = {0, -6.6f, 3.8f}, mira = {0, 1, .3f}, ojo0 = new float[3], mira0 = new float[3], ojo1 = new float[3], mira1 = new float[3];
     private float viaje = 1;
@@ -85,7 +84,16 @@ public final class Escena {
     /** Ya hay imagen de la cámara para mostrar. */
     public boolean conImagen() { return ultimo != 0; }
     void llegoCuadro() { hayCuadro = true; requestRender(); }
-    void calibracion(Calibracion c) { cal = c; requestRender(); }
+    void calibracion(final Calibracion c) {
+        if (c == cal) return;
+        cal = c;
+        if (c == null) { requestRender(); return; }
+        Thread t = new Thread(() -> { long a = SystemClock.uptimeMillis(); Gl.Hecha[][] m = mallas(c); Registro.anotar("unión de las cámaras calculada en " + (SystemClock.uptimeMillis() - a) + " ms"); if (cal == c) { hecha = m; deCual = c; requestRender(); } }, "union");
+        t.setPriority(Thread.NORM_PRIORITY - 1);
+        t.start();
+    }
+    private volatile Gl.Hecha[][] hecha;
+    private volatile Calibracion deCual;
     void auto(Auto a) { auto = a; requestRender(); }
     void ver(int v, boolean completa) { vista = v; entera = completa; orbita = sube = 0; requestRender(); }
     void ajustes(Ajuste a) {
@@ -126,11 +134,17 @@ public final class Escena {
         GLES30.glGenTextures(1, n, 0); texId = n[0];
         if (unida) { amarrada = true; unida = false; tex = null; }
         puesta = null; tazon = centro = piso = solo = null;
-        cuadro.olvidar(); trazo.olvidar();
+        Arrays.fill(rueda, null);
         preparar();
     }
 
-    private void preparar() { Calibracion c = cal; if (c != null && c != puesta) { mallas(c); puesta = c; } }
+    private void preparar() {
+        Calibracion c = deCual; Gl.Hecha[][] m = hecha;
+        if (c == null || m == null || c == puesta) return;
+        tazon = subir(m[0]); centro = subir(m[1]); piso = subir(m[2]); solo = subir(m[3]);
+        puesta = c;
+    }
+    private static Gl.Malla[] subir(Gl.Hecha[] h) { Gl.Malla[] r = new Gl.Malla[4]; for (int k = 0; k < 4; k++) { r[k] = new Gl.Malla(); r[k].subir(h[k].v, h[k].nv, h[k].i, h[k].ni); } return r; }
 
     /** Antes de cada cuadro: recibe la imagen y mueve lo que se mueve. Devuelve si hay que seguir dibujando. */
     public boolean avanzar(long t) {
@@ -193,7 +207,7 @@ public final class Escena {
         // de cabeza: así la primera fila que entrega OpenGL es la de arriba de la foto
         rect(-1, -1, 1, 1, 0, 0, 1, 1, 1);
         float ap = aparece; aparece = 1;
-        usarCamara(NADA, 1, 0); enviar(cuadro);
+        usarCamara(NADA, 1, 0); enviar();
         aparece = ap;
         ByteBuffer b = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder());
         GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, b);
@@ -228,8 +242,7 @@ public final class Escena {
         else m[0] = Math.copySign(c.ancho / 2 + a + 2 * (BORDE - a) * Math.min(1, (BORDE - b) / BORDE), k == Calibracion.DER ? 1 : -1);
     }
 
-    private void mallas(Calibracion c) {
-        long t = SystemClock.uptimeMillis();
+    private static Gl.Hecha[][] mallas(Calibracion c) {
         // Tazón: líneas que salen del contorno del carro; plano cerca y subiendo lejos
         int lado = 26, arco = 22, largo = 64, vueltas = 2 * (lado + largo) + 4 * arco, pasos = 64;
         float[][] r = new float[vueltas][4];
@@ -248,11 +261,8 @@ public final class Escena {
             float d = (PLANO + LEJOS) * j / pasos, z = d > PLANO ? (d - PLANO) * (d - PLANO) * .6f : 0;
             for (int i = 0; i < vueltas; i++) { int p = (j * vueltas + i) * 3; xyz[p] = r[i][0] + r[i][2] * d; xyz[p + 1] = r[i][1] + r[i][3] * d; xyz[p + 2] = z; }
         }
-        tazon = porCamara(c, xyz, vueltas, pasos + 1, true, true);
-        centro = porCamara(c, reja(-mx, -my, mx, my, 40, 90), 40, 90, false, true);
-        piso = porCamara(c, reja(-3.4f, -5.9f, 3.4f, 5.9f, 86, 148), 86, 148, false, true);
-        solo = porCamara(c, reja(-4.2f, -6.4f, 4.2f, 6.4f, 106, 160), 106, 160, false, false);
-        Log.i("Escena", "calibración " + c.origen + " lista en " + (SystemClock.uptimeMillis() - t) + " ms");
+        return new Gl.Hecha[][]{porCamara(c, xyz, vueltas, pasos + 1, true, true), porCamara(c, reja(-mx, -my, mx, my, 40, 90), 40, 90, false, true),
+                porCamara(c, reja(-3.4f, -5.9f, 3.4f, 5.9f, 86, 148), 86, 148, false, true), porCamara(c, reja(-4.2f, -6.4f, 4.2f, 6.4f, 106, 160), 106, 160, false, false)};
     }
 
     private static float[] reja(float x0, float y0, float x1, float y1, int nx, int ny) {
@@ -262,8 +272,9 @@ public final class Escena {
     }
 
     /** Una malla por cámara, solo con los pedazos que esa cámara muestra. */
-    private Gl.Malla[] porCamara(Calibracion c, float[] xyz, int nx, int ny, boolean cierra, boolean mezcla) {
-        Gl.Malla[] m = new Gl.Malla[4];
+    private static Gl.Hecha[] porCamara(Calibracion c, float[] xyz, int nx, int ny, boolean cierra, boolean mezcla) {
+        Gl.Hecha[] m = new Gl.Hecha[4];
+        float[] o = new float[3];
         int n = nx * ny;
         float[] foto = new float[n * 4 * 3], w = new float[4], lugar = new float[2];
         for (int i = 0; i < n; i++) {
@@ -289,8 +300,7 @@ public final class Escena {
                 }
                 for (int p : new int[]{0, 1, 2, 2, 1, 3}) ix[b++] = otro[q[p]];
             }
-            m[k] = new Gl.Malla();
-            m[k].subir(v, a, ix, b);
+            m[k] = new Gl.Hecha(Arrays.copyOf(v, a), a, Arrays.copyOf(ix, b), b);
         }
         return m;
     }
@@ -331,8 +341,8 @@ public final class Escena {
         if (!entera && !Vistas.completa(v)) raya(aveDerecha ? ancho - a : a);
     }
 
-    private int pw, ph;
-    private void panel(int x, int w) { pw = w; ph = alto; GLES30.glViewport(x, 0, w, alto); GLES30.glScissor(x, 0, w, alto); }
+    private int px, pw, ph;
+    private void panel(int x, int w) { px = x; pw = w; ph = alto; GLES30.glViewport(x, 0, w, alto); GLES30.glScissor(x, 0, w, alto); }
     private void raya(int x) { GLES30.glScissor(x - 1, 0, 2, alto); GLES30.glClearColor(.16f * aparece, .18f * aparece, .2f * aparece, 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT); }
 
     private void usarCamara(float[] m, float luz, float negro) {
@@ -374,13 +384,38 @@ public final class Escena {
         Matrix.multiplyMM(PV, 0, P, 0, V, 0);
     }
 
+    /** Cuánto le cuesta a la tarjeta gráfica cada parte de la vista, en milésimas de segundo. Ensucia el cuadro: después hay que dibujarlo de nuevo. */
+    public String medir(int w, int h) {
+        Calibracion c = puesta;
+        if (c == null || ultimo == 0) return null;
+        ancho = w; alto = h; aparece = 1;
+        StringBuilder s = new StringBuilder("tarjeta gráfica, ms por parte:");
+        GLES30.glEnable(GLES30.GL_SCISSOR_TEST);
+        espera();
+        String[] n = {"nada", "piso unido", "guías del piso", "una cámara", "carro", "carro otra vez"};
+        for (int i = 0; i < n.length; i++) {
+            long a = System.nanoTime();
+            for (int q = 0; q < 2; q++) {
+                if (i != 3) { panel(0, w / 3); arriba(false); } else panel(w / 3, w - w / 3);
+                GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
+                if (i == 1) unir(piso, PV); else if (i == 2) guiasPiso(c, PV, .035f); else if (i == 3) cruda(c, Calibracion.DEL); else if (i >= 4) ponerCarro(0, 0, 20);
+                espera();
+            }
+            s.append(' ').append(n[i]).append('=').append((System.nanoTime() - a) / 200000 / 10f);
+        }
+        GLES30.glDisable(GLES30.GL_SCISSOR_TEST);
+        return s.toString();
+    }
+    private final ByteBuffer punto = ByteBuffer.allocateDirect(4);
+    /** Espera a que la tarjeta termine de verdad: se le pide un punto de lo dibujado. */
+    private void espera() { punto.clear(); GLES30.glReadPixels(ancho / 6, alto / 2, 1, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, punto); GLES30.glFinish(); }
+
     private final float[] pvCarro = new float[16], ojoCarro = new float[3];
     private void ponerCarro(float x, float y, float z) {
         if (!conCarro) return;
-        GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT);
         Matrix.multiplyMM(pvCarro, 0, PV, 0, AL_MUNDO, 0);
         ojoCarro[0] = y; ojoCarro[1] = z; ojoCarro[2] = x;
-        carro.dibujar(pvCarro, ojoCarro);
+        carro.dibujar(pvCarro, ojoCarro, px, pw, ph);
     }
 
     // ---- 3D ----
@@ -450,7 +485,7 @@ public final class Escena {
         } else if (quiero < w) { float x = c == null ? Calibracion.W / 2f : c.centro[k][0]; x = Math.max(recX0 + quiero / 2, Math.min(recX1 - quiero / 2, x)); recX0 = x - quiero / 2; recX1 = x + quiero / 2; }
         rect(-1, e, 1, -e, Calibracion.s(alReves ? recX1 : recX0), Calibracion.t(k, Math.max(6, recY0)), Calibracion.s(alReves ? recX0 : recX1), Calibracion.t(k, Math.min(Calibracion.H - 6, recY1)), 1);
         GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST);
-        usarCamara(NADA, 1, 0); enviar(cuadro);
+        usarCamara(NADA, 1, 0); enviar();
         modoMapa = 1;
         if (c != null && !lado) guiasCamara(c, k);
     }
@@ -472,7 +507,7 @@ public final class Escena {
         }
         for (int j = 0; j < ny - 1; j++) for (int i = 0; i < nx - 1; i++) { int p = j * nx + i; cara(p, p + 1, p + nx + 1, p + nx); }
         GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST);
-        usarCamara(NADA, 1, 1); enviar(trazo);
+        usarCamara(NADA, 1, 1); enviar();
         modoMapa = 2;
         guiasCamara(c, k);
     }
@@ -608,12 +643,20 @@ public final class Escena {
         vaciar();
         cara(punto6(x0, y0, 0, s0, t0, a), punto6(x1, y0, 0, s1, t0, a), punto6(x1, y1, 0, s1, t1, a), punto6(x0, y1, 0, s0, t1, a));
     }
-    private void enviar(Gl.Malla m) { if (ni == 0) return; m.subir(tv, nv, ti, ni); m.dibujar(); }
+    private final Gl.Malla[] rueda = new Gl.Malla[96];
+    private int turno;
+    /** Cada trazo va en un espacio distinto: reescribir uno que la tarjeta gráfica todavía está usando la obliga a cortar el cuadro y empezar de nuevo. */
+    private void enviar() {
+        if (ni == 0) return;
+        turno = (turno + 1) % rueda.length;
+        if (rueda[turno] == null) rueda[turno] = new Gl.Malla();
+        rueda[turno].subir(tv, nv, ti, ni); rueda[turno].dibujar();
+    }
     private void mezclar() { GLES30.glDisable(GLES30.GL_DEPTH_TEST); GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA); }
     private void pintar(float[] m, float r, float g, float b, float a) {
         GLES30.glUseProgram(progL);
         GLES30.glUniformMatrix4fv(Gl.u(progL, "m"), 1, false, m, 0);
         GLES30.glUniform4f(Gl.u(progL, "c"), r, g, b, a * aparece);
-        enviar(trazo);
+        enviar();
     }
 }

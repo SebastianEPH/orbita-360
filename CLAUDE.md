@@ -46,6 +46,9 @@ El codificador de ese emulador está roto (falla hasta `screenrecord`) y por eso
   dejándola libre sale 1,03 (casi sin estirar). Es decir, en ese archivo **no parece estirada**.
 - No se sabe: qué forma tiene el sensor, si la radio recorta arriba y abajo antes de entregar la imagen, ni cómo la acomoda la app original al mostrarla (su recuadro es casi cuadrado: puede recortar o estirar).
 
+- **Dato de la radio (01-01-2027, registro.txt)**: la cámara `1` dice tener un sensor de 1280×2880, o sea 4 × 1280×720. También ofrece 1280×960, 1600×1200 y otros, pero es la misma lista genérica de la cámara `0`:
+  no prueba que exista una imagen más alta por cámara. Sigue faltando comparar con una foto de la app original.
+
 **Cómo confirmarlo en la radio:**
 1. Foto o captura de la app original, cámara izquierda con todo el zoom quitado, y un video grabado por ella (`ivicar/video/…/*.ts`). Comparar con `frame_0` qué se ve de más arriba y abajo.
 2. Anotar los tamaños que ofrece la cámara `1` (`SCALER_STREAM_CONFIGURATION_MAP`, `SENSOR_INFO_ACTIVE_ARRAY_SIZE`), por si hay uno más alto que 720 por cámara.

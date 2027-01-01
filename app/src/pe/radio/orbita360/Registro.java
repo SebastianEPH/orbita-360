@@ -33,6 +33,7 @@ public final class Registro {
         final Thread.UncaughtExceptionHandler antes = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((hilo, e) -> { try { escribir(linea("SE CERRÓ por un error en " + hilo.getName() + "\n" + Log.getStackTraceString(e))); } catch (Throwable x) { } if (antes != null) antes.uncaughtException(hilo, e); });
         anotar("======== " + Act.currentVersion(c) + " · " + Build.MANUFACTURER + " " + Build.MODEL + " · " + Build.HARDWARE + " · API " + Build.VERSION.SDK_INT);
+        Vigia.iniciar(ctx);
         h.post(Registro::camaras);
     }
 

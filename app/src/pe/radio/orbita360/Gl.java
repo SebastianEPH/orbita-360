@@ -48,6 +48,9 @@ final class Gl {
         return b;
     }
 
+    /** Una malla ya calculada, todavía sin subir a la tarjeta gráfica. */
+    static final class Hecha { final float[] v; final int nv, ni; final int[] i; Hecha(float[] v, int nv, int[] i, int ni) { this.v = v; this.nv = nv; this.i = i; this.ni = ni; } }
+
     /** Malla de 6 números por punto: posición (x, y, z), lugar en la foto (s, t) y cuánto se ve (0 a 1). */
     static final class Malla {
         private final int[] id = new int[3];

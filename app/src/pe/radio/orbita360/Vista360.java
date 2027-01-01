@@ -79,6 +79,14 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     public void permisos() { Servicio s = Servicio.yo; if (s != null) s.abrirCamara(); else Servicio.iniciar(act); estado(); }
 
     // ======================= ciclo =======================
+    /** Deja todo calculado desde que arranca la radio, para que abrir sea inmediato. */
+    public void preparar() {
+        Servicio s = Servicio.yo;
+        if (s == null) { postDelayed(this::preparar, 300); return; }
+        escena.ajustes(aj);
+        if (s.cal != null) escena.calibracion(s.cal);
+    }
+
     /** Empieza a verse. */
     public void arrancar(boolean delCarro) {
         if (visible) return;
