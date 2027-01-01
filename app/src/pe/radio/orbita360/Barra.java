@@ -3,6 +3,7 @@ package pe.radio.orbita360;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -16,10 +17,12 @@ final class Barra extends View {
     interface Aviso { void boton(int b); void foto(); void menu(); void escondida(boolean si); }
 
     private static final String[] NOMBRE = {"Adelante", "Atrás", "Izquierda", "Derecha", "Llantas", "3D", "Foto", "Ajustes"};
-    private static final int N = NOMBRE.length, FOTO = 6, CLARO = 0xFFF2F5F7, AZUL = 0xFF1E7BEA, FONDO = 0x99DFE3E7, TINTA = 0xFF14181C;   // barra clara: el carro es gris oscuro y sobre negro se perdía
+    private static final int N = NOMBRE.length, FOTO = 6, CLARO = 0xFFF2F5F7, AZUL = 0xFF1E7BEA, FONDO = 0x33DFE3E7, HALO = 0xE6F2F5F7, SOMBRA = 0xE6000000;   // casi sin fondo, para no tapar la imagen: el carro se distingue por su halo claro y las letras por su sombra
     private static final int[] FOTOS = {R.drawable.vista_adelante, R.drawable.vista_atras, R.drawable.vista_izquierda, R.drawable.vista_derecha, R.drawable.vista_llantas, R.drawable.vista_libre};
     private final Bitmap[] foto = new Bitmap[FOTOS.length];
-    private final RectF donde = new RectF();
+    private final Bitmap[] halo = new Bitmap[FOTOS.length];
+    private final int[][] corre = new int[FOTOS.length][2];
+    private final RectF donde = new RectF(), aura = new RectF();
     private final Aviso aviso;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -35,7 +38,10 @@ final class Barra extends View {
         asomado = true; invalidate(); postDelayed(irse, 3000);
     }
 
-    Barra(Context c, Aviso a) { super(c); aviso = a; d = getResources().getDisplayMetrics().density; setContentDescription("Barra de vistas"); p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); p.setFilterBitmap(true); for (int i = 0; i < FOTOS.length; i++) foto[i] = BitmapFactory.decodeResource(getResources(), FOTOS[i]); }
+    Barra(Context c, Aviso a) { super(c); aviso = a; d = getResources().getDisplayMetrics().density; setContentDescription("Barra de vistas"); p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); p.setFilterBitmap(true); 
+        Paint b = new Paint(); b.setMaskFilter(new BlurMaskFilter(5, BlurMaskFilter.Blur.OUTER));
+        for (int i = 0; i < FOTOS.length; i++) { foto[i] = BitmapFactory.decodeResource(getResources(), FOTOS[i]); halo[i] = foto[i].extractAlpha(b, corre[i]); }
+    }
 
     void estado(int puesto) { this.puesto = puesto; invalidate(); }
 
@@ -63,26 +69,31 @@ final class Barra extends View {
         for (int i = 0; i < N; i++) {
             float x = x(i);
             boolean es = i == puesto;
-            if (es || i == apretado) { p.setStyle(Paint.Style.FILL); p.setColor(es ? AZUL : 0x22000000); c.drawRoundRect(x + 4 * d, 8 * d, x + a - 4 * d, h - 8 * d, 18 * d, 18 * d, p); }
+            if (es || i == apretado) { p.setStyle(Paint.Style.FILL); p.setColor(es ? AZUL : 0x40FFFFFF); c.drawRoundRect(x + 4 * d, 8 * d, x + a - 4 * d, h - 8 * d, 18 * d, 18 * d, p); }
             if (i < FOTOS.length) {   // el carro del dueño visto desde ese lado
                 Bitmap b = foto[i];
                 float k = Math.min((a - 22 * d) / b.getWidth(), (h - 50 * d) / b.getHeight()), w = b.getWidth() * k / 2, y = b.getHeight() * k / 2, m = 11 * d + (h - 50 * d) / 2;
                 donde.set(x + a / 2 - w, m - y, x + a / 2 + w, m + y);
+                float hx = donde.left + corre[i][0] * k, hy = donde.top + corre[i][1] * k;
+                aura.set(hx, hy, hx + halo[i].getWidth() * k, hy + halo[i].getHeight() * k);
+                if (!es) { p.setColor(HALO); c.drawBitmap(halo[i], null, aura, p); }
                 p.setColor(0xFFFFFFFF); c.drawBitmap(b, null, donde, p);
             } else { c.save(); c.translate(x + a / 2, h / 2 - 12 * d); c.scale(1.35f * d, 1.35f * d); icono(c, i); c.restore(); }
-            p.setStyle(Paint.Style.FILL); p.setColor(es ? CLARO : TINTA); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(17 * d);
-            c.drawText(NOMBRE[i], x + a / 2, h - 19 * d, p);
+            p.setStyle(Paint.Style.FILL); p.setColor(CLARO); p.setShadowLayer(4 * d, 0, d, SOMBRA); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(17 * d);
+            c.drawText(NOMBRE[i], x + a / 2, h - 19 * d, p); p.clearShadowLayer();
         }
     }
 
     /** Foto y ajustes: trazos propios, en una cuadrícula de 40 centrada en 0. */
     private void icono(Canvas c, int i) {
-        p.setColor(TINTA); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
+        p.setShadowLayer(3, 0, 1, SOMBRA);
+        p.setColor(CLARO); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
         if (i == FOTO) {
             path.reset();
             path.moveTo(-15, -7); path.lineTo(-7, -7); path.lineTo(-4, -12); path.lineTo(4, -12); path.lineTo(7, -7); path.lineTo(15, -7); path.lineTo(15, 12); path.lineTo(-15, 12); path.close();
             c.drawPath(path, p); c.drawCircle(0, 2, 5.5f, p);
         } else for (int k = 0; k < 3; k++) { float y = -9 + k * 9, x = k == 1 ? 5 : -5; c.drawLine(-14, y, x - 3.5f, y, p); c.drawLine(x + 3.5f, y, 14, y, p); c.drawCircle(x, y, 3.5f, p); }
+        p.clearShadowLayer();
     }
 
     private int en(float x) {

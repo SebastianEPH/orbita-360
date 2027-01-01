@@ -63,7 +63,7 @@ La imagen entera, estirada a lo alto hasta llenar el recuadro de 853×800, sin r
 ## Pantalla: decisiones del dueño
 - Abajo a la derecha, la palanca (`Palanca`, P R N D S). **No volver a poner el mensaje «Mira siempre alrededor»**: le estorba.
 - Arriba a la izquierda: grabando, solo el punto rojo; si no graba, «○ Grabación apagada» en su recuadro gris. No cambiar ese mensaje.
-- Barra: Adelante, Atrás, Izquierda, Derecha, Llantas, 3D, Foto y Ajustes, con su nombre. Las fotos de los botones llevan el gris oscuro del carro (`herramientas/iconos.html` + `recortar.py`) y **la barra entera es clara y transparente** (`Barra.FONDO`, 60 %: más opaca le tapaba la imagen): sobre la oscura el carro se perdía, y una placa clara detrás de cada carro le pareció horrible. No volver a ninguna de las dos. Un toque, una vista. Las demás vistas de la app original se quitaron porque no las usa.
+- Barra: Adelante, Atrás, Izquierda, Derecha, Llantas, 3D, Foto y Ajustes, con su nombre. Las fotos de los botones llevan el gris oscuro del carro (`herramientas/iconos.html` + `recortar.py`) y **la barra casi no tiene fondo** (`Barra.FONDO`, 20 %, pedido del dueño: le tapaba la imagen). El carro se distingue por un halo claro y las letras, blancas, por su sombra. Rechazados: fondo oscuro (el carro se perdía) y una placa clara detrás de cada carro. No volver a ninguna de las dos. Un toque, una vista. Las demás vistas de la app original se quitaron porque no las usa.
 - Vistas 3D: nunca giran solas; manda el dedo (un dedo gira y sube, dos acercan). Solo la presentación al abrir da una vuelta, y se corta al tocar.
 
 ## Reglas: cuándo se abre y se cierra la cámara
