@@ -43,6 +43,7 @@ public final class Servicio extends Service implements SensorEventListener {
     private Pantalla pantalla;
     private boolean contacto = true, abiertaPorCarro;
     private int motivo = -1, pendiente = -1;
+    private boolean lento, porLento;   // va despacio; la cámara se abrió (o quedó) por eso
     private SensorManager sensores;
     private float base = 9.81f;
     private long golpe;
@@ -125,11 +126,11 @@ public final class Servicio extends Service implements SensorEventListener {
         if (pendiente >= 0) { p.ir(pendiente); pendiente = -1; }
         p.estado();
     }
-    void desconectar(Pantalla p) { if (pantalla == p) { pantalla = null; camara.mostrar(false); ui.removeCallbacks(alFondo); } }
+    void desconectar(Pantalla p) { if (pantalla == p) { pantalla = null; camara.mostrar(false); ui.removeCallbacks(alFondo); porLento = false; if (lento) { descartado = true; motivo = queToca(); } } }
     /** La persona tocó algo: la pantalla ya no se cierra sola al terminar la maniobra. */
     void tocada() { abiertaPorCarro = false; ui.removeCallbacks(alFondo); }
 
-    private final Runnable alFondo = () -> { if (pantalla != null && abiertaPorCarro && motivo < 0) { abiertaPorCarro = false; pantalla.alFondo(); } };
+    private final Runnable alFondo = () -> { if (pantalla != null && (abiertaPorCarro || porLento) && motivo < 0) { abiertaPorCarro = porLento = false; pantalla.alFondo(); } };
 
     private void avisar() { getSystemService(NotificationManager.class).notify(1, aviso(textoEstado())); if (pantalla != null) pantalla.estado(); }
 
@@ -175,6 +176,17 @@ public final class Servicio extends Service implements SensorEventListener {
     }
     private final Runnable abrirLuego = this::abrirCamara;
 
+    private static final int LENTO = 100;   // no es un botón: muestra la cámara de adelante
+    /** La persona cerró la cámara yendo despacio: no se le vuelve a abrir hasta que tome velocidad o pase por P. */
+    boolean descartado;
+
+    /** Abre por debajo de una velocidad y se va recién al pasar otra más alta: así no aparece y desaparece en el tráfico. */
+    private void medirLento() {
+        boolean avanza = "D".equals(auto.marcha) || "S".equals(auto.marcha);
+        if (!aj.si("abrir_lento") || "P".equals(auto.marcha) || auto.velocidad > aj.num("lento_cierra")) lento = descartado = false;
+        else if (avanza && auto.sabeMarcha && auto.sabeVelocidad && auto.velocidad < aj.num("lento_abre")) lento = true;
+    }
+
     /** Qué está pasando, de lo más a lo menos importante: reversa, direccional, emergencia, algo cerca, puerta. Devuelve el botón que toca, o −1. */
     private int queToca() {
         if (auto.reversa()) return Vistas.ATRAS;
@@ -184,6 +196,7 @@ public final class Servicio extends Service implements SensorEventListener {
         int r = aj.num("abrir_radar");
         if (r > 0 && auto.velocidad <= 20 && auto.radarMinimo() * 100 <= r) return Vistas.RADAR;
         if (aj.si("abrir_puerta") && auto.puertas()) return Vistas.ROTAR;
+        if (lento && !descartado) return LENTO;
         return -1;
     }
 
@@ -198,14 +211,16 @@ public final class Servicio extends Service implements SensorEventListener {
 
     private void decidir() {
         int antes = motivo;
+        medirLento();
         motivo = queToca();
         int cerrar = aj.num("cerrar_desde");
         if (cerrar > 0 && auto.velocidad > cerrar && pantalla != null && motivo != Vistas.ATRAS) { pantalla.alFondo(); return; }
         if (motivo == antes) return;
         ui.removeCallbacks(alFondo);
         if (motivo >= 0) {
-            int b = motivo == Vistas.ROTAR ? Vistas.ADELANTE : motivo;
-            if (pantalla != null) { pantalla.ir(b); return; }
+            int b = motivo == Vistas.ROTAR || motivo == LENTO ? Vistas.ADELANTE : motivo;
+            if (motivo == LENTO) porLento = true;
+            if (pantalla != null) { if (motivo != LENTO || antes >= 0) pantalla.ir(b); return; }
             if (!puedeAbrir(motivo)) return;
             pendiente = b; abiertaPorCarro = true;
             startActivity(new Intent(this, Principal.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("carro", true));
@@ -213,7 +228,7 @@ public final class Servicio extends Service implements SensorEventListener {
         }
         pendiente = -1;
         if (pantalla != null) pantalla.ir(Vistas.ADELANTE);
-        if (abiertaPorCarro) ui.postDelayed(alFondo, aj.num(antes == Vistas.ATRAS ? "espera_reversa" : "espera_direccional") * 1000L + 300);
+        if (abiertaPorCarro || porLento) ui.postDelayed(alFondo, aj.num(antes == Vistas.ATRAS ? "espera_reversa" : "espera_direccional") * 1000L + 300);
     }
 
     // ======================= golpes =======================

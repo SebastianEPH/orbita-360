@@ -14,6 +14,8 @@ final class Auto {
     /** Conductor, copiloto, trasera izquierda, trasera derecha, maletera. */
     final boolean[] puerta = new boolean[5];
     volatile float velocidad, volante;
+    /** Ya llegaron la palanca y la velocidad: antes de eso, los valores de arriba no dicen nada. */
+    volatile boolean sabeMarcha, sabeVelocidad;
     /** Metros hasta lo más cercano, 6 adelante y 6 atrás, de izquierda a derecha; −1 = nada. */
     final float[] radar = new float[12];
 
@@ -31,7 +33,7 @@ final class Auto {
             if (v == null || k.equals("power")) continue;
             JSONObject j = new JSONObject(v.toString());
             switch (k.toLowerCase(java.util.Locale.ROOT)) {
-                case "gear_box": marcha = j.optString("mode", marcha).toUpperCase(java.util.Locale.ROOT); break;
+                case "gear_box": marcha = j.optString("mode", marcha).toUpperCase(java.util.Locale.ROOT); sabeMarcha = true; break;
                 case "light": {
                     boolean i = "on".equalsIgnoreCase(j.optString("turn_left")), d = "on".equalsIgnoreCase(j.optString("turn_right"));
                     if (i && d) break;
@@ -40,7 +42,7 @@ final class Auto {
                     break;
                 }
                 case "double_flash": emergencia = j.optInt("double_flash") == 1; break;
-                case "speed": velocidad = Math.max(0, j.optInt("current_speed")); break;
+                case "speed": velocidad = Math.max(0, j.optInt("current_speed")); sabeVelocidad = true; break;
                 case "steering_wheel": volante = j.optInt("angle"); break;
                 case "door": {
                     String[] n = {"front_left", "front_right", "back_left", "back_right", "luggage"};

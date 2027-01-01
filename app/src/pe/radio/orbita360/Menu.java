@@ -152,6 +152,9 @@ public final class Menu extends Activity {
         si("Al poner reversa", null, "abrir_reversa");
         si("Con las direccionales", null, "abrir_direccional");
         elegir("Direccionales: solo por debajo de", null, "abrir_hasta", new int[]{0, 10, 20, 30, 40, 60}, new String[]{"Cualquier velocidad", "10 km/h", "20 km/h", "30 km/h", "40 km/h", "60 km/h"});
+        si("Al ir despacio", "Con la palanca en D: para estacionarse, pasar por lugares estrechos o el tráfico. Si la cierras, no vuelve a salir hasta que tomes velocidad", "abrir_lento");
+        elegir("Ir despacio: abrir por debajo de", null, "lento_abre", new int[]{5, 7, 10, 15}, new String[]{"5 km/h", "7 km/h", "10 km/h", "15 km/h"});
+        elegir("Ir despacio: cerrar al pasar de", null, "lento_cierra", new int[]{15, 20, 25, 30, 40}, new String[]{"15 km/h", "20 km/h", "25 km/h", "30 km/h", "40 km/h"});
         si("Con las luces de emergencia", null, "abrir_emergencia");
         si("Al abrir una puerta", null, "abrir_puerta");
         elegir("Con los sensores, si hay algo a", null, "abrir_radar", new int[]{0, 30, 60, 90, 120}, new String[]{"Nunca", "30 cm", "60 cm", "90 cm", "1,2 m"});
