@@ -310,20 +310,36 @@ public final class Escena {
      */
     private static void relleno(Calibracion c, int k, float x, float y, float[] m) {
         m[0] = x; m[1] = y;
-        if (Math.abs(x) >= c.ancho / 2 || Math.abs(y) >= c.largo / 2) return;
-        if (k == Calibracion.DEL || k == Calibracion.TRA) m[1] = k == Calibracion.DEL ? c.largo / 2 : -c.largo / 2;
-        else m[0] = k == Calibracion.DER ? c.ancho / 2 : -c.ancho / 2;
+        float bx = borde(c.ancho / 2, c.largo / 2, y), by = borde(c.largo / 2, c.ancho / 2, x);
+        if (Math.abs(x) >= bx || Math.abs(y) >= by) return;
+        if (k == Calibracion.DEL || k == Calibracion.TRA) m[1] = k == Calibracion.DEL ? by : -by;
+        else m[0] = k == Calibracion.DER ? bx : -bx;
+    }
+
+    /** Radio de las esquinas del contorno: el carro no es un rectángulo y ahí las cámaras sí ven el piso. */
+    private static final float ESQUINA = .38f;
+    /** Hasta dónde llega el contorno del carro en un eje (`medio`), a la altura `v` del otro (`otro` = su medio). */
+    private static float borde(float medio, float otro, float v) {
+        float e = Math.abs(v) - (otro - ESQUINA);
+        return e <= 0 ? medio : medio - ESQUINA + (float) Math.sqrt(Math.max(0, ESQUINA * ESQUINA - e * e));
     }
 
     /** Lo que nadie ve, debajo del carro: se oscurece de a poco desde el borde hacia adentro. */
     private void sombra(Calibracion c, float[] m, float d, float fuerza) {
-        float x = c.ancho / 2, y = c.largo / 2;
-        float[][] e = {{-x, -y}, {x, -y}, {x, y}, {-x, y}};
-        int[] a = new int[4], b = new int[4];
+        int arco = 10, n = 4 * (arco + 1), anillos = 5;
+        int[][] a = new int[anillos + 1][n];
         vaciar();
-        for (int i = 0; i < 4; i++) { a[i] = pt(e[i][0], e[i][1], 0, 0); b[i] = pt(e[i][0] - Math.copySign(d, e[i][0]), e[i][1] - Math.copySign(d, e[i][1]), 0, 1); }
-        for (int i = 0; i < 4; i++) { int n = (i + 1) % 4; cara(a[i], a[n], b[n], b[i]); }
-        cara(b[0], b[1], b[2], b[3]);
+        for (int j = 0; j <= anillos; j++) {
+            float t = (float) j / anillos, r = ESQUINA - d * t;   // d < ESQUINA: cada anillo es el mismo contorno, más adentro
+            for (int i = 0; i < n; i++) {
+                int q = i / (arco + 1);
+                double g = Math.PI / 2 * (q + (double) (i % (arco + 1)) / arco);
+                float x = (c.ancho / 2 - ESQUINA) * (q == 0 || q == 3 ? 1 : -1), y = (c.largo / 2 - ESQUINA) * (q < 2 ? 1 : -1);
+                a[j][i] = pt(x + r * (float) Math.cos(g), y + r * (float) Math.sin(g), 0, t * t * (3 - 2 * t));
+            }
+        }
+        for (int j = 0; j < anillos; j++) for (int i = 0; i < n; i++) { int k = (i + 1) % n; cara(a[j][i], a[j][k], a[j + 1][k], a[j + 1][i]); }
+        for (int i = 1, k = n - 2; i < k; i++, k--) cara(a[anillos][i - 1], a[anillos][i], a[anillos][k], a[anillos][k + 1]);
         mezclar(); pintar(m, .05f, .055f, .06f, fuerza);
     }
 
@@ -466,7 +482,7 @@ public final class Escena {
     private void ave(Calibracion c, boolean girada) {
         arriba(girada);
         unir(piso, PV);
-        sombra(c, PV, .5f, .8f);   // desde arriba el carro la tapa casi toda: suave, para que no se note un rectángulo negro
+        sombra(c, PV, .35f, .8f);   // desde arriba el carro la tapa casi toda: suave, para que no se note un rectángulo negro
         radares(c, PV);
         guiasPiso(c, PV, .035f);
         ponerCarro(0, 0, 20);
@@ -578,7 +594,7 @@ public final class Escena {
         Matrix.setLookAtM(V, 0, x, y, z, mx, my, mira[2], 0, 0, 1);
         Matrix.multiplyMM(PV, 0, P, 0, V, 0);
         unir(centro, PV);
-        sombra(c, PV, .07f, .96f);
+        sombra(c, PV, .08f, .96f);
         // la pared del tazón que queda entre quien mira y el carro se ve por afuera: no se dibuja, para que no tape lo de adentro
         GLES30.glEnable(GLES30.GL_CULL_FACE); GLES30.glCullFace(GLES30.GL_BACK); GLES30.glFrontFace(GLES30.GL_CW);
         unir(tazon, PV);

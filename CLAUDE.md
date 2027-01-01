@@ -27,7 +27,7 @@ App de cámara 360 propia para la autorradio del dueño (NWD K4811, Unisoc UIS85
 - **Mundo**: metros, centro del carro en el piso, x derecha, y adelante, z arriba. El carro 3D usa x adelante, y arriba, z derecha.
 - **Imagen de la radio**: una sola de 1280×2880, apiladas trasera, izquierda, derecha, delantera (`Calibracion.FRANJA`). Cámara con id `1`, la misma que abre la original.
 - **Unión**: al cargar la calibración se calcula una vez, para cada punto de la malla, su lugar en la foto y cuánto pone cada cámara (mezcla en diagonal en las esquinas). Cada cuadro solo dibuja.
-- **Debajo del carro** (pedido del dueño): imagen real hasta el contorno; adentro, donde ninguna cámara ve, una sombra (`Escena.sombra`). Antes se reflejaba el piso y un gato salía con dos caras: **no volver a copiar imagen**. Pendiente: piso guardado mientras avanza.
+- **Debajo del carro** (pedido del dueño): imagen real hasta el contorno, con las esquinas redondeadas (`Escena.ESQUINA`; un rectángulo se veía falso y tapaba piso que las cámaras sí ven); adentro, donde ninguna cámara ve, una sombra (`Escena.sombra`). Antes se reflejaba el piso y un gato salía con dos caras: **no volver a copiar imagen**. Pendiente: piso guardado mientras avanza.
 - **Uniones y deformación** (opcionales en `calibracion.json`): `costuras` = {esquina: [ángulo, ancho]} (0 hacia el costado, 90 hacia adelante o atrás; sin eso, 45 y 22) y `deformacion` en cada cámara (17 × 10 puntos, en píxeles).
   Un objeto alto cerca de una esquina solo sale entero si la unión no lo cruza. `Calibracion.java` y `../config-360-rav4/auto/fotos.py` deben calcular lo mismo.
 - **Vista 3D**: la pared del tazón que queda entre quien mira y el carro no se dibuja (pedido del dueño: le tapaba lo de adentro).
