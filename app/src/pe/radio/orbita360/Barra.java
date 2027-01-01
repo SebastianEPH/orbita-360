@@ -17,7 +17,7 @@ final class Barra extends View {
     interface Aviso { void boton(int b); void foto(); void menu(); void escondida(boolean si); }
 
     private static final String[] NOMBRE = {"Adelante", "Atrás", "Izquierda", "Derecha", "Llantas", "3D", "Foto", "Ajustes"};
-    private static final int N = NOMBRE.length, FOTO = 6, CLARO = 0xFFF2F5F7, AZUL = 0xFF1E7BEA, FONDO = 0x33DFE3E7, HALO = 0xE6F2F5F7, SOMBRA = 0xE6000000;   // casi sin fondo, para no tapar la imagen: el carro se distingue por su halo claro y las letras por su sombra
+    private static final int N = NOMBRE.length, FOTO = 6, CLARO = 0xFFF2F5F7, PUESTO = 0xF2F2F5F7, TINTA = 0xFF14181C, FONDO = 0x33DFE3E7, HALO = 0xE6F2F5F7, SOMBRA = 0xE6000000;   // casi sin fondo, para no tapar la imagen: el carro se distingue por su halo claro y las letras por su sombra
     private static final int[] FOTOS = {R.drawable.vista_adelante, R.drawable.vista_atras, R.drawable.vista_izquierda, R.drawable.vista_derecha, R.drawable.vista_llantas, R.drawable.vista_libre};
     private final Bitmap[] foto = new Bitmap[FOTOS.length];
     private final Bitmap[] halo = new Bitmap[FOTOS.length];
@@ -69,7 +69,7 @@ final class Barra extends View {
         for (int i = 0; i < N; i++) {
             float x = x(i);
             boolean es = i == puesto;
-            if (es || i == apretado) { p.setStyle(Paint.Style.FILL); p.setColor(es ? AZUL : 0x40FFFFFF); c.drawRoundRect(x + 4 * d, 8 * d, x + a - 4 * d, h - 8 * d, 18 * d, 18 * d, p); }
+            if (es || i == apretado) { p.setStyle(Paint.Style.FILL); p.setColor(es ? PUESTO : 0x40FFFFFF); c.drawRoundRect(x + 4 * d, 8 * d, x + a - 4 * d, h - 8 * d, 18 * d, 18 * d, p); }
             if (i < FOTOS.length) {   // el carro del dueño visto desde ese lado
                 Bitmap b = foto[i];
                 float k = Math.min((a - 22 * d) / b.getWidth(), (h - 50 * d) / b.getHeight()), w = b.getWidth() * k / 2, y = b.getHeight() * k / 2, m = 11 * d + (h - 50 * d) / 2;
@@ -79,7 +79,7 @@ final class Barra extends View {
                 if (!es) { p.setColor(HALO); c.drawBitmap(halo[i], null, aura, p); }
                 p.setColor(0xFFFFFFFF); c.drawBitmap(b, null, donde, p);
             } else { c.save(); c.translate(x + a / 2, h / 2 - 12 * d); c.scale(1.35f * d, 1.35f * d); icono(c, i); c.restore(); }
-            p.setStyle(Paint.Style.FILL); p.setColor(CLARO); p.setShadowLayer(4 * d, 0, d, SOMBRA); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(17 * d);
+            p.setStyle(Paint.Style.FILL); p.setColor(es ? TINTA : CLARO); if (!es) p.setShadowLayer(4 * d, 0, d, SOMBRA); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(17 * d);
             c.drawText(NOMBRE[i], x + a / 2, h - 19 * d, p); p.clearShadowLayer();
         }
     }
