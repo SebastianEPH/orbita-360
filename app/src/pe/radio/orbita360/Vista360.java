@@ -143,7 +143,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
 
     private void revisar() { if (escena.amarrada) { escena.amarrada = false; Registro.anotar("la imagen de la cámara quedó inservible: se crea otra"); if (unido != null) unido.otraImagen(); } }
 
-    private final Runnable alFondoQuieta = () -> { Servicio s = Servicio.yo; if (s != null && !s.auto.reversa() && !s.auto.izquierda && !s.auto.derecha) irse(); else quieta(); };
+    private final Runnable alFondoQuieta = () -> { Servicio s = Servicio.yo; if (s != null && s.reglas.actual() == Reglas.Regla.NADA) irse(); else quieta(); };
     private void irse() { casa.salir(); }
     private void quieta() { removeCallbacks(alFondoQuieta); int m = aj.num("permanencia"); if (m > 0) postDelayed(alFondoQuieta, m * 60000L); }
 

@@ -46,8 +46,10 @@ public final class Servicio extends Service implements SensorEventListener {
     private Surface pantallaS;
     private Pantalla pantalla;
     private boolean contacto = true, abiertaPorCarro;
-    private int motivo = -1, pendiente = -1;
-    private boolean lento, porLento;   // va despacio; la cámara se abrió (o quedó) por eso
+    private int pendiente = -1;
+    /** Cuándo se abre y se cierra la cámara: todo está en {@link Reglas}; aquí solo se obedece. */
+    final Reglas reglas = new Reglas();
+    private String marcha = "";
     private SensorManager sensores;
     private float base = 9.81f;
     private long golpe;
@@ -144,11 +146,13 @@ public final class Servicio extends Service implements SensorEventListener {
     }
     /** Se abrió una ventana de ajustes encima: al volver sigue todo igual. */
     void pausar(Pantalla p) { if (pantalla == p) { pantalla = null; if (camara != null) camara.mostrar(false); } }
-    void desconectar(Pantalla p) { if (pantalla == p) { pantalla = null; if (camara != null) camara.mostrar(false); ui.removeCallbacks(alFondo); porLento = false; if (lento) { descartado = true; motivo = queToca(); Registro.anotar("la persona la quitó yendo despacio: no vuelve hasta pasar de " + aj.num("lento_rearma") + " km/h"); } } }
+    void desconectar(Pantalla p) { if (pantalla == p) { pantalla = null; if (camara != null) camara.mostrar(false); ui.removeCallbacks(alFondo);
+        if (reglas.actual() != Reglas.Regla.NADA) { Registro.anotar("la persona quitó la cámara (" + reglas.porque() + ")"); reglas.quitar(); }
+    } }
     /** La persona tocó algo: la pantalla ya no se cierra sola al terminar la maniobra. */
     void tocada() { abiertaPorCarro = false; ui.removeCallbacks(alFondo); }
 
-    private final Runnable alFondo = () -> { if (pantalla != null && (abiertaPorCarro || porLento) && motivo < 0) { abiertaPorCarro = porLento = false; pantalla.alFondo(); } };
+    private final Runnable alFondo = () -> { if (pantalla != null && reglas.actual() == Reglas.Regla.NADA) { abiertaPorCarro = false; pantalla.alFondo(); } };
 
     private void avisar() { getSystemService(NotificationManager.class).notify(1, aviso(textoEstado())); if (pantalla != null) pantalla.estado(); }
 
@@ -190,7 +194,7 @@ public final class Servicio extends Service implements SensorEventListener {
     public static boolean reabrirReversa() {
         Servicio s = yo;
         if (s == null || abridor == null || !s.auto.reversa() || !s.aj.si("abrir_reversa")) return false;
-        s.pendiente = Vistas.ATRAS; s.abiertaPorCarro = true; abridor.abrir(); return true;
+        s.reglas.retomar(); s.pendiente = Vistas.ATRAS; s.abiertaPorCarro = true; abridor.abrir(); return true;
     }
 
     private final BroadcastReceiver memoria = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) {
@@ -210,69 +214,64 @@ public final class Servicio extends Service implements SensorEventListener {
         if (si == contacto) return;
         contacto = si;
         if (si) encendido = android.os.SystemClock.elapsedRealtime();
-        if (!si) descartado = lento = false;
+        if (!si) reglas.apagado();
         ui.removeCallbacks(abrirLuego);
         if (si) ui.postDelayed(abrirLuego, aj.num("espera_camara") * 1000L);
         else { if (grabador != null) grabador.parar(); if (camara != null) camara.cerrar(); camaraViva = false; camaraError = "Carro apagado"; avisar(); }
     }
     private final Runnable abrirLuego = this::abrirCamara;
 
-    private static final int LENTO = 100;   // no es un botón: muestra la cámara de adelante
-    /** La persona quitó la cámara yendo despacio: no se le vuelve a abrir hasta pasar de `lento_rearma` (30 km/h) o apagar el carro. Regla del dueño: aunque suba a 15 y vuelva a bajar, no. */
-    boolean descartado;
-
-    /** Abre por debajo de una velocidad y se va recién al pasar otra más alta: así no aparece y desaparece en el tráfico. */
-    private void medirLento() {
-        boolean avanza = "D".equals(auto.marcha) || "S".equals(auto.marcha);
-        if (!aj.si("abrir_lento") || auto.velocidad > aj.num("lento_rearma")) descartado = false;
-        if (!aj.si("abrir_lento") || "P".equals(auto.marcha) || auto.velocidad > aj.num("lento_cierra")) lento = false;
-        else if (avanza && auto.sabeMarcha && auto.sabeVelocidad && auto.velocidad < aj.num("lento_abre")) lento = true;
+    private Reglas.Carro comoVa() {
+        Reglas.Carro c = new Reglas.Carro();
+        // de P a D se pasa por R un instante: mientras no se confirme, vale la marcha anterior
+        if (auto.reversa()) marcha = "R"; else if (!auto.exacta) marcha = ""; else if (!"R".equals(auto.palanca)) marcha = auto.palanca;
+        c.marcha = marcha; c.frenoMano = auto.frenoMano;
+        c.velocidad = auto.velocidad; c.sabeVelocidad = auto.sabeVelocidad;
+        c.izquierda = auto.izquierda; c.derecha = auto.derecha; c.emergencia = auto.emergencia; c.puerta = auto.puertas(); c.cerca = auto.radarMinimo();
+        return c;
     }
-
-    /** Qué está pasando, de lo más a lo menos importante: reversa, direccional, emergencia, algo cerca, puerta. Devuelve el botón que toca, o −1. */
-    private int queToca() {
-        if (auto.reversa()) return Vistas.ATRAS;
-        if (auto.izquierda) return Vistas.IZQUIERDA;
-        if (auto.derecha) return Vistas.DERECHA;
-        if (auto.emergencia) return Vistas.ANCHO_B;
-        int r = aj.num("abrir_radar");
-        if (r > 0 && auto.velocidad <= 20 && auto.radarMinimo() * 100 <= r) return Vistas.LIBRE;
-        if (aj.si("abrir_puerta") && auto.puertas()) return Vistas.PUERTA;
-        if (lento && !descartado) return LENTO;
-        return -1;
-    }
-
-    private boolean puedeAbrir(int m) {
-        switch (m) {
-            case Vistas.ATRAS: return aj.si("abrir_reversa");
-            case Vistas.IZQUIERDA: case Vistas.DERECHA: { int h = aj.num("abrir_hasta"); return aj.si("abrir_direccional") && (h == 0 || auto.velocidad < h); }
-            case Vistas.ANCHO_B: return aj.si("abrir_emergencia");
-            default: return true;
-        }
+    private void ajustarReglas() {
+        Reglas.Numeros n = reglas.n;
+        n.reversa = aj.si("abrir_reversa"); n.direccional = aj.si("abrir_direccional"); n.emergencia = aj.si("abrir_emergencia"); n.puerta = aj.si("abrir_puerta"); n.despacio = aj.si("abrir_lento");
+        n.maniobraHasta = aj.num("maniobra_hasta"); n.direccionalHasta = aj.num("abrir_hasta"); n.cercaCm = aj.num("abrir_radar");
+        n.despacioAbre = aj.num("lento_abre"); n.despacioCierra = aj.num("lento_cierra"); n.despacioRearma = aj.num("lento_rearma");
+        n.esperaReversa = aj.num("espera_reversa"); n.esperaDireccional = aj.num("espera_direccional");
     }
 
     private void decidir() {
-        int antes = motivo;
-        medirLento();
-        motivo = queToca();
+        ajustarReglas();
+        Reglas.Regla antes = reglas.actual();
+        Reglas.Decision d = reglas.mirar(comoVa());
         int cerrar = aj.num("cerrar_desde");
-        if (cerrar > 0 && auto.velocidad > cerrar && pantalla != null && motivo != Vistas.ATRAS) { pantalla.alFondo(); return; }
-        if (motivo == antes) return;
+        if (cerrar > 0 && auto.velocidad > cerrar && pantalla != null && d.regla != Reglas.Regla.REVERSA) { pantalla.alFondo(); return; }
+        if (!d.cambio) return;
+        Registro.anotar("regla " + d.regla + " · " + d.porque + (d.porque.startsWith("Terminó la maniobra") ? " · velocidad máxima durante la maniobra: " + Math.round(reglas.maxima) + " km/h" : ""));
         ui.removeCallbacks(alFondo);
-        if (motivo >= 0) {
-            int b = motivo == Vistas.PUERTA || motivo == LENTO ? Vistas.ADELANTE : motivo == Vistas.ANCHO_B ? Vistas.ATRAS : motivo;   // con las luces de emergencia importa quién viene atrás
-            if (motivo == LENTO) porLento = true;
-            if (pantalla != null) { if (motivo != LENTO || antes >= 0) pantalla.ir(b); return; }
-            if (!puedeAbrir(motivo)) return;
-            pendiente = b; abiertaPorCarro = true;
-            Registro.anotar("el carro pide la cámara: " + (motivo == LENTO ? "va despacio" : motivo == Vistas.ATRAS ? "reversa" : "botón " + motivo));
+        if (d.regla != Reglas.Regla.NADA) {
+            if (pantalla != null) { if (d.vista != Reglas.MISMA && (d.regla != Reglas.Regla.DESPACIO || antes != Reglas.Regla.NADA)) pantalla.ir(d.vista); return; }   // abierta a mano y yendo despacio: no se le cambia la vista
+            if (!reglas.puedeAbrir() || d.vista == Reglas.MISMA) return;
+            pendiente = d.vista; abiertaPorCarro = true;
             if (abridor != null) { abridor.abrir(); return; }
             startActivity(new Intent().setClassName(this, "pe.radio.orbita360.Principal").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("carro", true));
             return;
         }
         pendiente = -1;
-        if (pantalla != null) pantalla.ir(Vistas.ADELANTE);
-        if (abiertaPorCarro || porLento) ui.postDelayed(alFondo, aj.num(antes == Vistas.ATRAS ? "espera_reversa" : "espera_direccional") * 1000L + 300);
+        boolean cierra = abiertaPorCarro || d.cerrarSiempre;
+        if (pantalla != null && (!cierra || d.cerrarEn > 1000)) pantalla.ir(Vistas.ADELANTE);
+        if (cierra) ui.postDelayed(alFondo, Math.max(0, d.cerrarEn));
+    }
+
+    /** Qué regla manda ahora y la lista completa, para verlas desde la vista previa. */
+    public static String reglasJson() {
+        Servicio s = yo;
+        try {
+            org.json.JSONArray l = new org.json.JSONArray();
+            for (Reglas.Regla x : Reglas.Regla.values()) l.put(new org.json.JSONObject().put("id", x.name()).put("cuando", x.cuando).put("hace", x.hace));
+            org.json.JSONObject o = new org.json.JSONObject().put("lista", l);
+            if (s != null) o.put("regla", s.reglas.actual().name()).put("porque", s.reglas.porque()).put("maniobra", s.reglas.enManiobra()).put("abierta", s.pantalla != null)
+                    .put("numeros", new org.json.JSONObject().put("maniobra", s.reglas.n.maniobraHasta).put("abre", s.reglas.n.despacioAbre).put("cierra", s.reglas.n.despacioCierra).put("rearma", s.reglas.n.despacioRearma));
+            return o.toString();
+        } catch (org.json.JSONException e) { return "{}"; }
     }
 
     // ======================= golpes =======================

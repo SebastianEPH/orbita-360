@@ -62,6 +62,11 @@ La imagen entera, estirada a lo alto hasta llenar el recuadro de 853×800, sin r
 - Barra: Adelante, Atrás, Izquierda, Derecha, Llantas, 3D, Foto y Ajustes, con su nombre. Un toque, una vista. Las demás vistas de la app original se quitaron porque no las usa.
 - Vistas 3D: nunca giran solas; manda el dedo (un dedo gira y sube, dos acercan). Solo la presentación al abrir da una vuelta, y se corta al tocar.
 
+## Reglas: cuándo se abre y se cierra la cámara
+**Todo está en `Reglas.java`** (pedido del dueño: en un solo lugar, para poder verlo). Sin Android; `Servicio.decidir` solo obedece. No repartir condiciones por otros archivos. Al cambiar una regla: actualizar el comentario de arriba del archivo,
+agregar el caso a `pruebas/ReglasPrueba.java` y correr `pruebas/reglas.sh`. En la vista previa del launcher (lite.html → «Reglas») se ve cuál manda y por qué.
+- **Maniobra** (salir de la cochera): empieza con la primera R y aguanta N, D, R las veces que haga falta. Termina en N o P **con el freno de mano puesto**, o al pasar de 15 km/h.
+
 ## Informe para revisar (pedido del dueño: con un botón, nunca solo)
 `Informe`: carpeta `OrbitaInforme/<fecha>` en la raíz del primer USB donde se pueda escribir. Foto de las cámaras tal como llegan, una por cámara, una por vista, `frame_0`, registros, ajustes, calibración propia y la de la app original
 (`/sdcard/3603D`), datos de la cámara y de la radio. En el launcher, `Camara360.informe` abre la cámara y saca las fotos de las vistas. Es lo primero que hay que pedir si algo se ve mal.

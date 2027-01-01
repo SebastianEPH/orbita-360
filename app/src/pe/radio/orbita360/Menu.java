@@ -158,6 +158,7 @@ public final class Menu extends Activity {
     private void ajustes() {
         titulo("Abrir la cámara sola");
         si("Al poner reversa", null, "abrir_reversa");
+        elegir("Maniobra: solo por debajo de", "Después de la reversa la cámara sigue abierta aunque cambies de palanca. Termina en N o P con el freno de mano puesto, o al pasar esta velocidad", "maniobra_hasta", new int[]{10, 15, 20, 25}, new String[]{"10 km/h", "15 km/h", "20 km/h", "25 km/h"});
         si("Con las direccionales", null, "abrir_direccional");
         elegir("Direccionales: solo por debajo de", null, "abrir_hasta", new int[]{0, 10, 20, 30, 40, 60}, new String[]{"Cualquier velocidad", "10 km/h", "20 km/h", "30 km/h", "40 km/h", "60 km/h"});
         si("Al ir despacio", "Con la palanca en D: para estacionarse, pasar por lugares estrechos o el tráfico. Si la quitas, no vuelve a salir hasta pasar la velocidad de más abajo", "abrir_lento");
@@ -168,7 +169,7 @@ public final class Menu extends Activity {
         si("Al abrir una puerta", null, "abrir_puerta");
         elegir("Con los sensores, si hay algo a", null, "abrir_radar", new int[]{0, 30, 60, 90, 120}, new String[]{"Nunca", "30 cm", "60 cm", "90 cm", "1,2 m"});
         titulo("Cerrar la cámara sola");
-        elegir("Después de la reversa", null, "espera_reversa", new int[]{0, 3, 5, 10, 20}, new String[]{"Al instante", "3 segundos", "5 segundos", "10 segundos", "20 segundos"});
+        elegir("Después de la reversa", "Solo si no hay adaptador OBD2: con él, manda la maniobra", "espera_reversa", new int[]{0, 3, 5, 10, 20}, new String[]{"Al instante", "3 segundos", "5 segundos", "10 segundos", "20 segundos"});
         elegir("Después de la direccional", null, "espera_direccional", new int[]{0, 3, 5, 10}, new String[]{"Al instante", "3 segundos", "5 segundos", "10 segundos"});
         elegir("Al pasar de", null, "cerrar_desde", new int[]{0, 20, 30, 40, 60}, new String[]{"Nunca", "20 km/h", "30 km/h", "40 km/h", "60 km/h"});
         elegir("Si nadie la toca", null, "permanencia", new int[]{0, 1, 5, 10}, new String[]{"Queda abierta", "1 minuto", "5 minutos", "10 minutos"});
