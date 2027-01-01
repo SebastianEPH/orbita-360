@@ -199,13 +199,12 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         Servicio s = Servicio.yo;
         if (s == null) return;
         boolean graba = s.grabador != null && s.grabador.estado == Grabador.Estado.GRABANDO;
-        // grabando: solo el punto rojo que late. Si no graba, un aviso grande con el motivo (pedido del dueño)
-        boolean pronto = !graba && s.camaraViva && s.contarGrabar() > 0;
-        rec.setText(graba ? "●" : pronto ? "Empieza a grabar en " + (s.contarGrabar() + 999) / 1000 + " s" : "No está grabando\n" + s.textoEstado());
+        // grabando, solo el punto rojo que late; si no, el mensaje de siempre (pedido del dueño: no cambiarlo)
+        rec.setText(graba ? "●" : "○  " + s.textoEstado());
         rec.setTextColor(!graba ? 0xFFFFFFFF : SystemClock.uptimeMillis() / 1000 % 2 == 0 ? 0xFFFF3B30 : 0x66FF3B30);
-        rec.setTextSize(graba ? 30 : pronto ? 16 : 22);
+        rec.setTextSize(graba ? 30 : 17);
         rec.setContentDescription(graba ? "Grabando" : null);
-        rec.getBackground().setAlpha(graba ? 0 : 255); ((GradientDrawable) rec.getBackground()).setColor(graba || pronto ? 0x66101418 : 0xD9A32B22);
+        rec.getBackground().setAlpha(graba ? 0 : 255);
         String e = act.checkSelfPermission(PERMISOS[0]) != PackageManager.PERMISSION_GRANTED ? "Falta el permiso de cámara. Actívalo en el engranaje, Ajustes." : !s.camaraViva && s.camaraError != null ? s.camaraError
                 : !escena.conImagen() && SystemClock.uptimeMillis() - desde > 2500 ? "Esperando la imagen de las cámaras" : s.camaraViva && s.cal == null ? "Falta la calibración. Ponla con el engranaje, Calibración." : null;
         aviso.setVisibility(e == null ? View.GONE : View.VISIBLE);

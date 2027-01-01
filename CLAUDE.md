@@ -58,6 +58,8 @@ La imagen entera, estirada a lo alto hasta llenar el recuadro de 853×800, sin r
 
 ## Pantalla: decisiones del dueño
 - Abajo a la derecha, la palanca (`Palanca`, P R N D S). **No volver a poner el mensaje «Mira siempre alrededor»**: le estorba.
+- Arriba a la izquierda: grabando, solo el punto rojo; si no graba, «○ Grabación apagada» en su recuadro gris. No cambiar ese mensaje.
+- Barra: Adelante, Atrás, Izquierda, Derecha, Llantas, 3D, Foto y Ajustes, con su nombre. Un toque, una vista. Las demás vistas de la app original se quitaron porque no las usa.
 - Vistas 3D: nunca giran solas; manda el dedo (un dedo gira y sube, dos acercan). Solo la presentación al abrir da una vuelta, y se corta al tocar.
 
 ## Informe para revisar (pedido del dueño: con un botón, nunca solo)

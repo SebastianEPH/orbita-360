@@ -134,9 +134,6 @@ public final class Servicio extends Service implements SensorEventListener {
         if (falta > 0) ui.postDelayed(grabarLuego, falta); else grabador.empezar();
     }
 
-    /** Milisegundos que faltan para que empiece a grabar sola; 0 si no va a empezar o ya debería estar grabando. */
-    long contarGrabar() { return !aj.si("grabar") || !Camara.GRABA || !contacto || grabador == null || grabador.rendido() ? 0 : Math.max(0, encendido + aj.num("espera_grabar") * 1000L - android.os.SystemClock.elapsedRealtime()); }
-
     // ======================= pantalla =======================
     void conectar(Pantalla p) {
         pantalla = p;
@@ -164,7 +161,7 @@ public final class Servicio extends Service implements SensorEventListener {
             case SIN_MEMORIA: return "Sin memoria para grabar";
             case SIN_ESPACIO: return "Sin espacio para grabar";
             case ERROR: return "No se pudo grabar, reintentando";
-            default: return aj.si("grabar") && Camara.GRABA ? "Lista" : "La grabación está apagada";
+            default: return aj.si("grabar") && Camara.GRABA ? "Lista" : "Grabación apagada";
         }
     }
 
