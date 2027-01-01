@@ -32,6 +32,21 @@ App de cámara 360 propia para la autorradio del dueño (NWD K4811, Unisoc UIS85
 `npm run vista` → http://localhost:4360. Emulador propio (`orbita360`, puerto 5582), aparte del del launcher (5554): no apagar ese. Con `-gpu host` va a 60 cuadros por segundo.
 El codificador de ese emulador está roto (falla hasta `screenrecord`) y por eso la vista previa le pasa los cuadros por memoria, a 480×1080; a veces sale un cuadro malo o se reinicia solo.
 
+## Por confirmar en la radio: ¿la cámara es 16:9 o 4:3?
+**Lo que dice el dueño** (31-12-2026): en la app original, con la cámara izquierda o derecha en vivo y todo el zoom quitado, y también en lo grabado, la imagen **no** se ve 16:9 sino casi cuadrada (4:3 o 3:4). Cree que la imagen real de la cámara es así.
+
+**Lo que se sabe:**
+- El 1280×720 por cámara sale de `frame_0`, el archivo que exporta la radio: 5.529.600 bytes = NV21 de 1280×2880 con las cuatro apiladas. La app original pide ese mismo tamaño (`WIDTH × HEIGHT*4`).
+- ¿Será una 4:3 estirada a lo ancho? Se reajustó la calibración suponiendo distintas proporciones, con los 32 puntos de `nuevofinish360` y todas las tablas de lente de 720p: sin estirar, error de 2,02 px; 4:3 estirada a 16:9, 4,15 px;
+  dejándola libre sale 1,03 (casi sin estirar). Es decir, en ese archivo **no parece estirada**.
+- No se sabe: qué forma tiene el sensor, si la radio recorta arriba y abajo antes de entregar la imagen, ni cómo la acomoda la app original al mostrarla (su recuadro es casi cuadrado: puede recortar o estirar).
+
+**Cómo confirmarlo en la radio:**
+1. Foto o captura de la app original, cámara izquierda con todo el zoom quitado, y un video grabado por ella (`ivicar/video/…/*.ts`). Comparar con `frame_0` qué se ve de más arriba y abajo.
+2. Anotar los tamaños que ofrece la cámara `1` (`SCALER_STREAM_CONFIGURATION_MAP`, `SENSOR_INFO_ACTIVE_ARRAY_SIZE`), por si hay uno más alto que 720 por cámara.
+
+**Si resulta 4:3**: cambiar `Calibracion.W/H`, el tamaño que se pide en `Servicio.nuevaImagen`, el grabador y `Escena.cruda`, y **volver a calibrar**. Hasta entonces se deja como está.
+
 ## Falta
 - Probar en la radio: que abra la cámara, el codificador a 1280×2880, la fluidez, y que lleguen los avisos de reversa, timón y sensores. **La original tiene la cámara tomada desde que arranca**: habrá que desactivarla, y no pueden estar las dos.
 - Medidas reales: 2,66 m entre ejes y 0,98 m de voladizo trasero son de ficha, no medidas. La relación del timón (14,8) y su sentido tampoco están confirmados.
