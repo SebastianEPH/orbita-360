@@ -135,7 +135,7 @@ public final class Escena {
     /** Ya hay imagen de la cámara para mostrar. */
     public boolean conImagen() { return ultimo != 0; }
     /** La imagen ya se puede enseñar: los primeros cuadros de una cámara recién abierta suelen llegar oscuros. */
-    public boolean asentada() { return nuevos >= 4; }
+    public boolean asentada() { return nuevos >= 4 && (sitio == null || luz.tono >= 0); }
     private volatile int nuevos;
     void llegoCuadro() { hayCuadro = true; requestRender(); }
     void calibracion(final Calibracion c) {
@@ -153,13 +153,14 @@ public final class Escena {
     /** `gira`: da vueltas sola (solo la presentación al abrir). Si no, el carro se queda quieto y manda el dedo. */
     /**
      * El lugar en 3D alrededor del carro tal como se estaba viendo en el launcher: mismo ángulo, tamaño y sitio en la pantalla. Después manda el dedo.
-     * `s`: rumbo (0 = de frente, 90 = lado izquierdo) y altura en grados, distancia, campo en grados, cuánto va corrido a la izquierda y hacia abajo, y el color del cielo.
+     * `s`: rumbo (0 = de frente, 90 = lado izquierdo) y altura en grados, distancia, campo en grados y cuánto va corrido a la izquierda y hacia abajo.
      */
     void desde(float[] s) {
-        if (sitio != s) { orbita = sube = 0; acerca = 1; }
+        if (sitio != s) { orbita = sube = 0; acerca = 1; luzNueva = true; }
         sitio = s; entera = gira = false; vista = Vistas.VUELTA; requestRender();
     }
     private volatile float[] sitio;
+    private volatile boolean luzNueva;
     /** Cómo quedó el carro después de girarlo con el dedo, o null si se está viendo otra cosa. */
     public float[] sitioAhora() {
         float[] s = sitio;
@@ -218,6 +219,7 @@ public final class Escena {
         int[] n = new int[1];
         GLES30.glGenTextures(1, n, 0); texId = n[0];
         if (unida) { amarrada = true; unida = false; tex = null; }
+        fboLuz = 0; luzPedida = false;
         puesta = null; tazon = centro = piso = solo = suelo = null; cielo = null;
         Arrays.fill(rueda, null);
         preparar();
@@ -240,8 +242,9 @@ public final class Escena {
         if (x != null) { alDibujar = null; x.run(); }
         recibir(t);
         preparar();
+        medirLuz(t);
         Auto a = auto;
-        return carro.mover(a.puerta, a.izquierda, a.derecha, a.emergencia, a.reversa(), a.velocidad, a.ruedas(), dt, t) | mover(dt);
+        return luz.mover(dt) | carro.mover(a.puerta, a.izquierda, a.derecha, a.emergencia, a.reversa(), a.velocidad, a.ruedas(), dt, t) | mover(dt);
     }
 
     /** Dibuja en lo que esté puesto como destino. */
@@ -287,6 +290,59 @@ public final class Escena {
         } catch (RuntimeException e) { if (!unida) { amarrada = true; tex = null; } Registro.falla("imagen de la cámara", e); }
         Foto f = pedida;
         if (f != null && ultimo != 0) { pedida = null; f.lista(copiar()); }
+    }
+
+    // ---- la luz del lugar: dos veces por segundo, sobre una copia de 32 × 32 ----
+    private static final int LADO = 32;
+    private final Luz luz = new Luz();
+    private final int[] luzId = new int[3];
+    private int fboLuz;
+    private long luzT;
+    private boolean luzPedida;
+
+    private void medirLuz(long t) {
+        if (sitio == null || video != null || ultimo == 0) return;
+        if (luzNueva) { luzNueva = false; luz.olvidar(); luzPedida = false; luzT = 0; }
+        if (luzPedida) {
+            // se pide en un cuadro y se recoge después: pedirla y esperarla ahí mismo detendría a la tarjeta gráfica
+            if (t - luzT < 80) return;
+            luzPedida = false;
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, luzId[2]);
+            java.nio.Buffer b = GLES30.glMapBufferRange(GLES30.GL_PIXEL_PACK_BUFFER, 0, LADO * LADO * 4, GLES30.GL_MAP_READ_BIT);
+            byte[] q = new byte[LADO * LADO * 4];
+            if (b instanceof ByteBuffer) { ((ByteBuffer) b).get(q); GLES30.glUnmapBuffer(GLES30.GL_PIXEL_PACK_BUFFER); }
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0);
+            if (luz.medir(b == null ? 130 : Luz.delMedio(q))) Registro.anotar("luz de las cámaras " + luz.medida + ": fondo " + Luz.NOMBRE[luz.tono]);
+            return;
+        }
+        if (t - luzT < 500 || nuevos < 3) return;
+        luzT = t;
+        if (fboLuz == 0) {
+            int[] n = new int[1];
+            GLES30.glGenTextures(1, luzId, 0); GLES30.glGenFramebuffers(1, n, 0); GLES30.glGenBuffers(1, luzId, 2); fboLuz = n[0];
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, luzId[0]);
+            GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, LADO, LADO, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null);
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR);
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboLuz);
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, luzId[0], 0);
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, luzId[2]);
+            GLES30.glBufferData(GLES30.GL_PIXEL_PACK_BUFFER, LADO * LADO * 4, null, GLES30.GL_STREAM_READ);
+        }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboLuz);
+        int[] vp = new int[4]; GLES30.glGetIntegerv(GLES30.GL_VIEWPORT, vp, 0);   // mientras se espera la imagen sigue dibujando el launcher, que no lo vuelve a poner
+        GLES30.glViewport(0, 0, LADO, LADO);
+        GLES30.glDisable(GLES30.GL_SCISSOR_TEST); GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST); GLES30.glDisable(GLES30.GL_CULL_FACE);
+        rect(-1, -1, 1, 1, .1f, 0, .9f, 1, 1);   // las cuatro imágenes, sin los costados negros del lente
+        float ap = aparece; aparece = 1;
+        usarCamara(0, NADA, 1, 0); enviar();
+        aparece = ap;
+        GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, luzId[2]);
+        GLES30.glReadPixels(0, 0, LADO, LADO, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, 0);
+        GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        GLES30.glViewport(vp[0], vp[1], vp[2], vp[3]);
+        luzPedida = true;
     }
 
     /** Las cuatro cámaras apiladas, tal como llegan. */
@@ -630,7 +686,7 @@ public final class Escena {
         Matrix.frustumM(P, 0, -an + cx, an + cx, -al - cy, al - cy, 1, 130);
         Matrix.setLookAtM(V, 0, x, y, z, 0, -.02f, .72f, 0, 0, 1);
         Matrix.multiplyMM(PV, 0, P, 0, V, 0);
-        GLES30.glClearColor(s[6], s[7], s[8], 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT);
+        GLES30.glClearColor(luz.gris, luz.gris, luz.gris, 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT);
         unir(suelo, PV);   // se mira desde más lejos que en la vista 3D: el piso sigue hasta quien mira
         alrededor(c, x, y, z);
     }
@@ -662,9 +718,9 @@ public final class Escena {
         GLES30.glEnable(GLES30.GL_CULL_FACE); GLES30.glCullFace(GLES30.GL_BACK); GLES30.glFrontFace(GLES30.GL_CW);
         unir(tazon, PV);
         float[] s = sitio;
-        if (s != null && s.length > 8 && cielo != null) {
+        if (s != null && cielo != null) {
             mezclar(); GLES30.glUseProgram(progL);
-            GLES30.glUniformMatrix4fv(Gl.u(progL, "m"), 1, false, PV, 0); GLES30.glUniform4f(Gl.u(progL, "c"), s[6], s[7], s[8], 1);
+            GLES30.glUniformMatrix4fv(Gl.u(progL, "m"), 1, false, PV, 0); GLES30.glUniform4f(Gl.u(progL, "c"), luz.gris, luz.gris, luz.gris, 1);
             cielo.dibujar();
         }
         GLES30.glFrontFace(GLES30.GL_CCW); GLES30.glDisable(GLES30.GL_CULL_FACE);
