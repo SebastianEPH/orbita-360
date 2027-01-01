@@ -23,7 +23,7 @@ final class Codificador {
     }
     static Surface entrada(MediaCodec c) { return null; }
     static void foto(Bitmap b) { Bitmap m = Bitmap.createScaledBitmap(b, ancho, alto, true); 
-        byte[] d = Principal.nv21(m), r = d.clone();
+        byte[] d = Vista360.nv21(m), r = d.clone();
         int y = ancho * alto, c = y / 4;
         for (int k = 0; k < c; k++) { r[y + k] = d[y + 2 * k + 1]; r[y + c + k] = d[y + 2 * k]; }
         i420 = r;

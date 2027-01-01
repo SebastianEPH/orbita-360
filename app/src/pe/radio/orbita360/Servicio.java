@@ -27,7 +27,11 @@ public final class Servicio extends Service implements SensorEventListener {
     private static final String CONTACTO = "com.nwd.action.ACTION_MCU_STATE_CHANGE", CANAL = "orbita360";
 
     /** Lo que la pantalla necesita saber. */
-    interface Pantalla { void carro(Auto a); void ir(int boton); void alFondo(); void estado(); void calibrada(Calibracion k); }
+    interface Pantalla { void carro(Auto a); void ir(int boton); void alFondo(); void estado(); void calibrada(Calibracion k); void imagen(); }
+
+    /** Cómo se muestra la cámara cuando el carro lo pide. El launcher pone el suyo; si no hay, se abre la pantalla propia. */
+    public interface Abridor { void abrir(); }
+    public static volatile Abridor abridor;
 
     final Handler ui = new Handler(Looper.getMainLooper());
     final Auto auto = new Auto();
@@ -48,7 +52,7 @@ public final class Servicio extends Service implements SensorEventListener {
     private float base = 9.81f;
     private long golpe;
 
-    static void iniciar(Context c) { c.startForegroundService(new Intent(c, Servicio.class)); }
+    public static void iniciar(Context c) { c.startForegroundService(new Intent(c, Servicio.class)); }
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -58,6 +62,7 @@ public final class Servicio extends Service implements SensorEventListener {
         k.setShowBadge(false);
         getSystemService(NotificationManager.class).createNotificationChannel(k);
         startForeground(1, aviso("Iniciando"));
+        Registro.iniciar(this);
         aj = new Ajuste(this);
         almacen = new Almacen(this);
         cal = almacen.cargar();
@@ -86,21 +91,46 @@ public final class Servicio extends Service implements SensorEventListener {
     /** La imagen anterior quedó inservible (pantalla en negro): se arma todo de nuevo con otra. */
     void otraImagen() {
         ui.removeCallbacks(rearmar);
-        camara.terminar(); grabador.terminar();
-        nuevaImagen(); montar(); abrirCamara();
+        desarmar();
+        nuevaImagen(); montar();
+        if (pantalla != null) pantalla.imagen();
     }
 
+    private int turno, fallas;
+    /** Preparar el codificador de video puede tardar segundos en la radio: se hace aparte, sin congelar la pantalla. */
     private void montar() {
-        grabador = new Grabador(almacen, aj, e -> ui.post(() -> {
-            camara.grabar(e == Grabador.Estado.GRABANDO);
-            if (grabador.roto()) { ui.removeCallbacks(rearmar); ui.postDelayed(rearmar, 4000); }
-            avisar();
-        }));
-        camara = new Camara(this, pantallaS, grabador.entrada, (viva, error) -> ui.post(() -> { camaraViva = viva; camaraError = error; if (viva) grabarSiToca(); else grabador.parar(); avisar(); }));
-        camara.mostrar(pantalla != null);
+        final int este = ++turno;
+        final Surface p = pantallaS;
+        final boolean video = Camara.GRABA && aj.si("grabar") && fallas < 3;
+        new Thread(() -> {
+            long t = android.os.SystemClock.elapsedRealtime();
+            final Grabador g = new Grabador(almacen, aj, video, e -> ui.post(() -> cambioGrabador(este, e)));
+            Registro.anotar("grabador " + (!video ? "apagado" : !g.listo() ? "NO disponible" : "listo, " + g.ancho + "×" + g.alto) + " en " + (android.os.SystemClock.elapsedRealtime() - t) + " ms");
+            ui.post(() -> {
+                if (este != turno || yo == null) { g.terminar(); return; }
+                grabador = g;
+                if (video && !g.listo()) fallas++;
+                camara = new Camara(this, p, g.entrada, (viva, error) -> ui.post(() -> {
+                    if (este != turno) return;
+                    if (viva != camaraViva || error != null && !error.equals(camaraError)) Registro.anotar("cámara: " + (viva ? "con imagen" : error));
+                    camaraViva = viva; camaraError = error; if (viva) grabarSiToca(); else grabador.parar(); avisar();
+                }));
+                camara.mostrar(pantalla != null);
+                abrirCamara();
+            });
+        }, "montar").start();
     }
+
+    private void cambioGrabador(int este, Grabador.Estado e) {
+        if (este != turno || camara == null) return;
+        camara.grabar(e == Grabador.Estado.GRABANDO);
+        // tres intentos y se deja de grabar: lo importante es que se vea la cámara
+        if (grabador.roto()) { fallas++; ui.removeCallbacks(rearmar); ui.postDelayed(rearmar, 4000); }
+        avisar();
+    }
+    private void desarmar() { if (camara != null) camara.terminar(); if (grabador != null) grabador.terminar(); camara = null; grabador = null; }
     /** Si el codificador murió, la cámara tiene que soltarlo: se arman los dos de nuevo. */
-    private final Runnable rearmar = () -> { camara.terminar(); grabador.terminar(); montar(); abrirCamara(); };
+    private final Runnable rearmar = () -> { desarmar(); montar(); };
 
     void calibrar(Calibracion k) { cal = k; if (pantalla != null) pantalla.calibrada(k); }
 
@@ -110,23 +140,23 @@ public final class Servicio extends Service implements SensorEventListener {
         yo = null;
         unregisterReceiver(carro); unregisterReceiver(memoria); sensores.unregisterListener(this);
         ui.removeCallbacksAndMessages(null);
-        camara.terminar(); grabador.terminar();
+        turno++; desarmar();
         super.onDestroy();
     }
 
-    void abrirCamara() { if (contacto && checkSelfPermission("android.permission.CAMERA") == PackageManager.PERMISSION_GRANTED) camara.abrir(); }
+    void abrirCamara() { if (camara != null && contacto && checkSelfPermission("android.permission.CAMERA") == PackageManager.PERMISSION_GRANTED) camara.abrir(); }
 
-    void grabarSiToca() { if (aj.si("grabar") && camaraViva && contacto) grabador.empezar(); else grabador.parar(); }
+    void grabarSiToca() { if (grabador == null) return; if (aj.si("grabar") && !grabador.listo() && Camara.GRABA && !grabador.roto() && fallas < 3) { rearmar.run(); return; } if (aj.si("grabar") && grabador.listo() && camaraViva && contacto) grabador.empezar(); else grabador.parar(); }
 
     // ======================= pantalla =======================
     void conectar(Pantalla p) {
         pantalla = p;
-        camara.mostrar(true);
+        if (camara != null) camara.mostrar(true);
         p.carro(auto);
         if (pendiente >= 0) { p.ir(pendiente); pendiente = -1; }
         p.estado();
     }
-    void desconectar(Pantalla p) { if (pantalla == p) { pantalla = null; camara.mostrar(false); ui.removeCallbacks(alFondo); porLento = false; if (lento) { descartado = true; motivo = queToca(); } } }
+    void desconectar(Pantalla p) { if (pantalla == p) { pantalla = null; if (camara != null) camara.mostrar(false); ui.removeCallbacks(alFondo); porLento = false; if (lento) { descartado = true; motivo = queToca(); } } }
     /** La persona tocó algo: la pantalla ya no se cierra sola al terminar la maniobra. */
     void tocada() { abiertaPorCarro = false; ui.removeCallbacks(alFondo); }
 
@@ -136,6 +166,7 @@ public final class Servicio extends Service implements SensorEventListener {
 
     String textoEstado() {
         if (!camaraViva) return camaraError == null ? "Cámara apagada" : camaraError;
+        if (grabador == null || !grabador.listo() && !grabador.roto()) return fallas >= 3 ? "Esta radio no pudo grabar" : "Sin grabar";
         switch (grabador.estado) {
             case GRABANDO: return "Grabando";
             case SIN_MEMORIA: return "Sin memoria para grabar";
@@ -146,7 +177,7 @@ public final class Servicio extends Service implements SensorEventListener {
     }
 
     private Notification aviso(String t) {
-        PendingIntent p = PendingIntent.getActivity(this, 0, new Intent(this, Principal.class), PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent p = PendingIntent.getActivity(this, 0, getPackageManager().getLaunchIntentForPackage(getPackageName()), PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this, CANAL).setSmallIcon(R.drawable.icono).setContentTitle("Órbita 360").setContentText(t).setContentIntent(p).setOngoing(true).build();
     }
 
@@ -154,13 +185,20 @@ public final class Servicio extends Service implements SensorEventListener {
     private final BroadcastReceiver carro = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) {
         if (CONTACTO.equals(i.getAction())) { Object e = i.getExtras() == null ? null : i.getExtras().get("extra_mcu_state"); if (e instanceof Number) contacto(((Number) e).intValue()); return; }
         if (i.getExtras() == null) return;
-        auto.leer(i.getExtras());
-        decidir();
-        if (pantalla != null) pantalla.carro(auto);
+        avisar(i.getExtras());
     } };
 
+    /** Lo que dice el carro, venga de la radio o del launcher. */
+    private void avisar(android.os.Bundle b) {
+        auto.leer(b);
+        decidir();
+        if (pantalla != null) pantalla.carro(auto);
+    }
+    /** El launcher le cuenta lo que lee del carro, en la misma forma que los avisos de la radio. Devuelve si la cámara está lista. */
+    public static boolean contar(android.os.Bundle b) { Servicio s = yo; if (s == null || s.cal == null && !s.camaraViva) return false; s.avisar(b); return true; }
+
     private final BroadcastReceiver memoria = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) {
-        if (Intent.ACTION_MEDIA_EJECT.equals(i.getAction())) grabador.parar();
+        if (Intent.ACTION_MEDIA_EJECT.equals(i.getAction()) && grabador != null) grabador.parar();
         ui.postDelayed(Servicio.this::grabarSiToca, 2500);
     } };
 
@@ -172,7 +210,7 @@ public final class Servicio extends Service implements SensorEventListener {
         contacto = si;
         ui.removeCallbacks(abrirLuego);
         if (si) ui.postDelayed(abrirLuego, aj.num("espera_camara") * 1000L);
-        else { grabador.parar(); camara.cerrar(); camaraViva = false; camaraError = "Carro apagado"; avisar(); }
+        else { if (grabador != null) grabador.parar(); if (camara != null) camara.cerrar(); camaraViva = false; camaraError = "Carro apagado"; avisar(); }
     }
     private final Runnable abrirLuego = this::abrirCamara;
 
@@ -223,7 +261,9 @@ public final class Servicio extends Service implements SensorEventListener {
             if (pantalla != null) { if (motivo != LENTO || antes >= 0) pantalla.ir(b); return; }
             if (!puedeAbrir(motivo)) return;
             pendiente = b; abiertaPorCarro = true;
-            startActivity(new Intent(this, Principal.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("carro", true));
+            Registro.anotar("el carro pide la cámara: " + (motivo == LENTO ? "va despacio" : motivo == Vistas.ATRAS ? "reversa" : "botón " + motivo));
+            if (abridor != null) { abridor.abrir(); return; }
+            startActivity(new Intent().setClassName(this, "pe.radio.orbita360.Principal").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("carro", true));
             return;
         }
         pendiente = -1;
@@ -239,7 +279,7 @@ public final class Servicio extends Service implements SensorEventListener {
         base += (g - base) * .05f;
         if (s == 0 || d < (s == 1 ? 14 : s == 2 ? 9 : 6) || System.currentTimeMillis() - golpe < 5000) return;
         golpe = System.currentTimeMillis();
-        grabador.proteger();
+        if (grabador != null) grabador.proteger();
         Log.i("Servicio", "golpe de " + d + " m/s²: el video queda protegido");
         if (pantalla != null) pantalla.estado();
     }

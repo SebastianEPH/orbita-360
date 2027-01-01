@@ -1,11 +1,9 @@
 package pe.radio.orbita360;
 
-import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.SurfaceTexture;
 import android.opengl.GLES11Ext;
 import android.opengl.GLES30;
-import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
 import android.os.SystemClock;
 import android.util.Log;
@@ -17,15 +15,17 @@ import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-import javax.microedition.khronos.egl.EGL10;
-import javax.microedition.khronos.egl.EGLConfig;
-import javax.microedition.khronos.opengles.GL10;
 
 /**
  * Las cuatro cámaras unidas alrededor del carro. El lugar de cada punto del piso en la foto se calcula una sola vez, al cargar la
  * calibración; después, cada cuadro solo dibuja mallas ya listas.
  */
-final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
+public final class Escena {
+    /** Dónde se dibuja: una pantalla propia ({@link EscenaVista}) o el dibujo 3D del launcher. */
+    public interface Lienzo { void pedir(); void encolar(Runnable r); }
+    /** El carro que va en la escena. `pv`: proyección × vista en coordenadas del carro; `ojo`: desde dónde se mira, en esas mismas coordenadas. */
+    public interface Coche { void nuevoContexto(); boolean mover(boolean[] puertas, boolean izq, boolean der, boolean emergencia, boolean reversa, float kmh, float ruedas, float dt, long t); void dibujar(float[] pv, float[] ojo); }
+
     private static final float PLANO = 2.2f, LEJOS = 2.6f, BORDE = .14f;
     private static final String VC = "#version 100\nprecision highp float;attribute vec3 p;attribute vec3 q;uniform mat4 m,st;varying vec3 t;"
             + "void main(){t=vec3((st*vec4(q.x,1.-q.y,0.,1.)).xy,q.z);gl_Position=m*vec4(p,1.);}";
@@ -33,6 +33,8 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
             + "void main(){gl_FragColor=vec4(texture2D(s,t.xy).rgb*g.rgb*mix(1.,t.z,g.a),t.z);}";
     private static final String VL = "#version 100\nprecision highp float;attribute vec3 p;attribute vec3 q;uniform mat4 m;varying float a;void main(){a=q.z;gl_Position=m*vec4(p,1.);}";
     private static final String FL = "#version 100\nprecision mediump float;varying float a;uniform vec4 c;void main(){gl_FragColor=vec4(c.rgb,c.a*a);}";
+    /** Del carro (x adelante, y arriba, z derecha) al mundo (x derecha, y adelante, z arriba). */
+    private static final float[] AL_MUNDO = {0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1};
     private static final float[] NADA = new float[16];
     static { Matrix.setIdentityM(NADA, 0); }
 
@@ -53,10 +55,10 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
     private final float[] st = new float[16];
 
     // ---- dibujo ----
-    private final Carro carro;
-    private int progC, progL, ancho = 1, alto = 1, fbo;
-    private final int[] tintas = new int[2];
-    private boolean suave = true;
+    private final Lienzo lienzo;
+    private final Coche carro;
+    private int progC, progL, ancho = 1, alto = 1;
+    private float aparece = 1;   // 0 = solo el carro sobre negro, 1 = las cámaras del todo
     private Gl.Malla[] tazon, centro, piso, solo;
     private final Gl.Malla cuadro = new Gl.Malla(), trazo = new Gl.Malla();
     private final float[] P = new float[16], V = new float[16], PV = new float[16];
@@ -70,27 +72,18 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
     private int cuadros; private long cuadrosT;
     private float[] tv = new float[6000]; private int[] ti = new int[6000]; private int nv, ni;
 
-    Escena(Context c) {
-        super(c);
-        carro = new Carro(c, this::requestRender);
-        setEGLContextClientVersion(3);
-        setEGLConfigChooser((egl, d) -> {
-            for (int s : new int[]{4, 0}) {
-                int[] n = new int[1];
-                EGLConfig[] k = new EGLConfig[1];
-                int[] a = {EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_DEPTH_SIZE, 24, EGL10.EGL_RENDERABLE_TYPE, 0x40,
-                        EGL10.EGL_SAMPLE_BUFFERS, s > 0 ? 1 : 0, EGL10.EGL_SAMPLES, s, EGL10.EGL_NONE};
-                if (egl.eglChooseConfig(d, a, k, 1, n) && n[0] > 0) return k[0];
-            }
-            throw new IllegalArgumentException("sin OpenGL ES 3");
-        });
-        setPreserveEGLContextOnPause(true);
-        setRenderer(this);
-        setRenderMode(RENDERMODE_WHEN_DIRTY);
-    }
+    public Escena(Lienzo l, Coche c) { lienzo = l; carro = c; }
+
+    private void requestRender() { lienzo.pedir(); }
+    private void queueEvent(Runnable r) { lienzo.encolar(r); }
+    int getHeight() { return alto; }
 
     // ======================= órdenes =======================
-    void camara(SurfaceTexture t) { queueEvent(() -> { soltar(); tex = t; requestRender(); }); }
+    void camara(SurfaceTexture t) { queueEvent(() -> { if (tex != t) { soltar(); tex = t; } ultimo = 0; vieja = hayCuadro = true; requestRender(); }); }
+    private boolean vieja;   // el cuadro que quedó guardado de la vez anterior: se saca para dar paso a los nuevos, pero no se muestra
+    public boolean alaDerecha() { return aveDerecha; }
+    /** Ya hay imagen de la cámara para mostrar. */
+    public boolean conImagen() { return ultimo != 0; }
     void llegoCuadro() { hayCuadro = true; requestRender(); }
     void calibracion(Calibracion c) { cal = c; requestRender(); }
     void auto(Auto a) { auto = a; requestRender(); }
@@ -110,12 +103,11 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
         CountDownLatch l = new CountDownLatch(1);
         queueEvent(() -> { soltar(); l.countDown(); });
         try { if (!l.await(800, TimeUnit.MILLISECONDS)) amarrada = true; } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-        onPause();
     }
 
     private void soltar() {
         if (tex != null && unida) try { tex.detachFromGLContext(); } catch (RuntimeException e) { amarrada = true; Log.w("Escena", "soltar", e); }
-        unida = false;
+        unida = false; tex = null;
     }
 
     /** Con el dedo se gira alrededor del carro en las vistas 3D. */
@@ -125,73 +117,44 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
     }
 
     // ======================= OpenGL =======================
-    @Override public void onSurfaceCreated(GL10 g, EGLConfig c) {
+    /** El contexto de dibujo es nuevo: se sube todo otra vez. */
+    public void nuevoContexto() {
         Gl.nuevoContexto();
         progC = Gl.programa(VC, FC); progL = Gl.programa(VL, FL);
         carro.nuevoContexto();
         int[] n = new int[1];
-        GLES30.glGetIntegerv(GLES30.GL_SAMPLES, n, 0);
-        suave = n[0] > 1; fbo = 0;
         GLES30.glGenTextures(1, n, 0); texId = n[0];
-        unida = false; puesta = null; tazon = centro = piso = solo = null;
+        if (unida) { amarrada = true; unida = false; tex = null; }
+        puesta = null; tazon = centro = piso = solo = null;
         cuadro.olvidar(); trazo.olvidar();
-        Log.i("Escena", GLES30.glGetString(GLES30.GL_RENDERER) + " · suavizado " + (suave ? "de pantalla" : "propio"));
+        preparar();
     }
 
-    @Override public void onSurfaceChanged(GL10 g, int w, int h) { ancho = w; alto = h; if (!suave) lienzo(); }
+    private void preparar() { Calibracion c = cal; if (c != null && c != puesta) { mallas(c); puesta = c; } }
 
-    /** Bordes suaves propios cuando la pantalla no los ofrece. */
-    private void lienzo() {
-        int[] n = new int[1];
-        if (fbo != 0) { GLES30.glDeleteFramebuffers(1, new int[]{fbo}, 0); GLES30.glDeleteRenderbuffers(2, tintas, 0); fbo = 0; }
-        GLES30.glGetIntegerv(GLES30.GL_MAX_SAMPLES, n, 0);
-        int m = Math.min(4, n[0]);
-        if (m < 2) return;
-        GLES30.glGetIntegerv(GLES30.GL_ALPHA_BITS, n, 0);
-        int color = n[0] > 0 ? GLES30.GL_RGBA8 : GLES30.GL_RGB8;   // igual que la pantalla: si no, no se puede copiar
-        GLES30.glGenFramebuffers(1, n, 0);
-        GLES30.glGenRenderbuffers(2, tintas, 0);
-        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, n[0]);
-        for (int i = 0; i < 2; i++) {
-            GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, tintas[i]);
-            GLES30.glRenderbufferStorageMultisample(GLES30.GL_RENDERBUFFER, m, i == 0 ? color : GLES30.GL_DEPTH_COMPONENT24, ancho, alto);
-            GLES30.glFramebufferRenderbuffer(GLES30.GL_FRAMEBUFFER, i == 0 ? GLES30.GL_COLOR_ATTACHMENT0 : GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_RENDERBUFFER, tintas[i]);
-        }
-        fbo = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE ? n[0] : 0;
-        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
-    }
-
-    @Override public void onDrawFrame(GL10 g) {
-        long t = SystemClock.uptimeMillis();
+    /** Antes de cada cuadro: recibe la imagen y mueve lo que se mueve. Devuelve si hay que seguir dibujando. */
+    public boolean avanzar(long t) {
         float dt = antes == 0 || t - antes > 200 ? .016f : (t - antes) / 1000f;
         antes = t;
         recibir(t);
-        Calibracion c = cal;
-        if (c != null && c != puesta) { mallas(c); puesta = c; }
-        boolean sigue = carro.mover(auto, dt, t) | mover(dt);
+        preparar();
+        Auto a = auto;
+        return carro.mover(a.puerta, a.izquierda, a.derecha, a.emergencia, a.reversa(), a.velocidad, a.ruedas(), dt, t) | mover(dt);
+    }
 
-        if (fbo != 0) GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo);
+    /** Dibuja en lo que esté puesto como destino. */
+    public void dibujar(int w, int h, float aparece) {
+        ancho = w; alto = h; this.aparece = aparece;
         GLES30.glDisable(GLES30.GL_SCISSOR_TEST);
         GLES30.glDisable(GLES30.GL_CULL_FACE);
-        GLES30.glViewport(0, 0, ancho, alto);
+        GLES30.glViewport(0, 0, w, h);
         GLES30.glClearColor(0, 0, 0, 1);
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
         GLES30.glEnable(GLES30.GL_SCISSOR_TEST);
-        repartir(c);
+        repartir(puesta);
         GLES30.glDisable(GLES30.GL_SCISSOR_TEST);
-
-        if (fbo != 0) {
-            GLES30.glInvalidateFramebuffer(GLES30.GL_FRAMEBUFFER, 1, new int[]{GLES30.GL_DEPTH_ATTACHMENT}, 0);
-            GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, fbo);
-            GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, 0);
-            GLES30.glBlitFramebuffer(0, 0, ancho, alto, 0, 0, ancho, alto, GLES30.GL_COLOR_BUFFER_BIT, GLES30.GL_NEAREST);
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
-        }
-        int e = GLES30.glGetError();
-        if (e != 0) Log.e("Escena", "OpenGL " + e + " en la vista " + vista);
-        cuadros++;
-        if (t - cuadrosT >= 1000) { fps = Math.round(cuadros * 1000f / (t - cuadrosT)); cuadros = 0; cuadrosT = t; }
-        if (sigue) requestRender();
+        GLES30.glDisable(GLES30.GL_BLEND);
+        GLES30.glViewport(0, 0, w, h);
     }
 
     private void recibir(long t) {
@@ -202,15 +165,16 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
                 GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texId);
                 for (int k : new int[]{GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_TEXTURE_MAG_FILTER}) GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, k, GLES30.GL_LINEAR);
                 for (int k : new int[]{GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_TEXTURE_WRAP_T}) GLES30.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, k, GLES30.GL_CLAMP_TO_EDGE);
-                unida = true; hayCuadro = true;
+                unida = true; vieja = hayCuadro = true;
             }
             if (hayCuadro) {
                 hayCuadro = false;
                 tex.updateTexImage();
                 tex.getTransformMatrix(st);
-                if (tex.getTimestamp() != 0) ultimo = t;
+                if (!vieja && tex.getTimestamp() != 0) ultimo = t;
+                vieja = false;
             }
-        } catch (RuntimeException e) { Log.w("Escena", "imagen de la cámara", e); }
+        } catch (RuntimeException e) { if (!unida) { amarrada = true; tex = null; } Registro.falla("imagen de la cámara", e); }
         Foto f = pedida;
         if (f != null && ultimo != 0) { pedida = null; f.lista(copiar()); }
     }
@@ -228,7 +192,9 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES30.glDisable(GLES30.GL_SCISSOR_TEST); GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST);
         // de cabeza: así la primera fila que entrega OpenGL es la de arriba de la foto
         rect(-1, -1, 1, 1, 0, 0, 1, 1, 1);
+        float ap = aparece; aparece = 1;
         usarCamara(NADA, 1, 0); enviar(cuadro);
+        aparece = ap;
         ByteBuffer b = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder());
         GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, b);
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
@@ -332,7 +298,7 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
     // ======================= reparto de la pantalla =======================
     private void repartir(Calibracion c) {
         int v = vista, a = ancho / 3;
-        if (c == null) { int k = v == Vistas.CAM_TRA || v == Vistas.SIN_CURVA_TRA ? Calibracion.TRA : v == Vistas.CAM_IZQ ? Calibracion.IZQ : v == Vistas.CAM_DER ? Calibracion.DER : Calibracion.DEL; panel(0, ancho); cruda(null, k); return; }
+        if (c == null) { int k = v == Vistas.CAM_TRA || v == Vistas.SIN_CURVA_TRA ? Calibracion.TRA : v == Vistas.CAM_IZQ ? Calibracion.IZQ : v == Vistas.CAM_DER ? Calibracion.DER : Calibracion.DEL; panel(aveDerecha ? ancho - a : 0, a); arriba(false); ponerCarro(0, 0, 20); panel(aveDerecha ? 0 : a, ancho - a); cruda(null, k); return; }
         if (v == Vistas.ANCHO || v == Vistas.LLANTAS_DEL) {
             if (v == Vistas.ANCHO) { panel(0, a); llanta(c, Calibracion.IZQ); panel(a, a); ave(c, false); panel(2 * a, ancho - 2 * a); llanta(c, Calibracion.DER); }
             else { boolean d = aveDerecha; panel(d ? 2 * a : 0, a); ave(c, false); panel(d ? 0 : a, a); llanta(c, Calibracion.IZQ); panel(d ? a : 2 * a, a); llanta(c, Calibracion.DER); }
@@ -367,7 +333,7 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
 
     private int pw, ph;
     private void panel(int x, int w) { pw = w; ph = alto; GLES30.glViewport(x, 0, w, alto); GLES30.glScissor(x, 0, w, alto); }
-    private void raya(int x) { GLES30.glScissor(x - 1, 0, 2, alto); GLES30.glClearColor(.16f, .18f, .2f, 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT); }
+    private void raya(int x) { GLES30.glScissor(x - 1, 0, 2, alto); GLES30.glClearColor(.16f * aparece, .18f * aparece, .2f * aparece, 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT); }
 
     private void usarCamara(float[] m, float luz, float negro) {
         GLES30.glUseProgram(progC);
@@ -376,7 +342,7 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES30.glUniform1i(Gl.u(progC, "s"), 0);
         GLES30.glUniformMatrix4fv(Gl.u(progC, "m"), 1, false, m, 0);
         GLES30.glUniformMatrix4fv(Gl.u(progC, "st"), 1, false, st, 0);
-        GLES30.glUniform4f(Gl.u(progC, "g"), luz, luz, luz, negro);
+        GLES30.glUniform4f(Gl.u(progC, "g"), luz * aparece, luz * aparece, luz * aparece, negro);
     }
 
     /** Adelante y atrás primero; los costados encima, con su parte de mezcla en las esquinas. */
@@ -393,21 +359,28 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
 
     // ---- desde arriba ----
     private void ave(Calibracion c, boolean girada) {
-        float h = girada ? 3.3f : 4.65f, w = h * pw / ph;
-        if (girada) w = Math.min(w, 5.6f);
-        Matrix.orthoM(P, 0, -w, w, -h, h, 1, 40);
-        Matrix.setLookAtM(V, 0, 0, 0, 20, 0, 0, 0, girada ? -1 : 0, girada ? 0 : 1, 0);
-        Matrix.multiplyMM(PV, 0, P, 0, V, 0);
+        arriba(girada);
         unir(piso, PV);
         radares(c, PV);
         guiasPiso(c, PV, .035f);
         ponerCarro(0, 0, 20);
     }
 
+    private void arriba(boolean girada) {
+        float h = girada ? 3.3f : 4.65f, w = h * pw / ph;
+        if (girada) w = Math.min(w, 5.6f);
+        Matrix.orthoM(P, 0, -w, w, -h, h, 1, 40);
+        Matrix.setLookAtM(V, 0, 0, 0, 20, 0, 0, 0, girada ? -1 : 0, girada ? 0 : 1, 0);
+        Matrix.multiplyMM(PV, 0, P, 0, V, 0);
+    }
+
+    private final float[] pvCarro = new float[16], ojoCarro = new float[3];
     private void ponerCarro(float x, float y, float z) {
         if (!conCarro) return;
         GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT);
-        carro.dibujar(PV, x, y, z);
+        Matrix.multiplyMM(pvCarro, 0, PV, 0, AL_MUNDO, 0);
+        ojoCarro[0] = y; ojoCarro[1] = z; ojoCarro[2] = x;
+        carro.dibujar(pvCarro, ojoCarro);
     }
 
     // ---- 3D ----
@@ -627,6 +600,7 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
     /** Franja en la pantalla, de `g` píxeles de ancho. */
     private void linea(float[] a, float[] b, float g) {
         float dx = (b[0] - a[0]) * pw, dy = (b[1] - a[1]) * ph, l = (float) Math.hypot(dx, dy); if (l < 1e-3) return;
+        g *= ancho / 1280f;
         float nx = -dy / l * g / pw, ny = dx / l * g / ph;
         cara(pt(a[0] - nx, a[1] - ny, 0, 1), pt(b[0] - nx, b[1] - ny, 0, 1), pt(b[0] + nx, b[1] + ny, 0, 1), pt(a[0] + nx, a[1] + ny, 0, 1));
     }
@@ -639,7 +613,7 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
     private void pintar(float[] m, float r, float g, float b, float a) {
         GLES30.glUseProgram(progL);
         GLES30.glUniformMatrix4fv(Gl.u(progL, "m"), 1, false, m, 0);
-        GLES30.glUniform4f(Gl.u(progL, "c"), r, g, b, a);
+        GLES30.glUniform4f(Gl.u(progL, "c"), r, g, b, a * aparece);
         enviar(trazo);
     }
 }

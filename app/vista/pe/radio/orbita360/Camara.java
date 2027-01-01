@@ -15,6 +15,7 @@ import java.io.File;
 
 /** Solo para la vista previa en la computadora: en vez de la cámara entrega la foto de las cuatro cámaras, por el mismo camino. No va en la app. */
 final class Camara {
+    static final boolean GRABA = true;
     interface Aviso { void camara(boolean viva, String error); }
 
     private final Aviso aviso;
@@ -55,7 +56,7 @@ final class Camara {
     private void pintar(Surface s, int w, int al) {
         if (s == null || !s.isValid()) return;
         try {
-            Canvas c = s.lockHardwareCanvas();
+            Canvas c = s.lockCanvas(null);   // no lockHardwareCanvas: ese usa el hilo que dibuja toda la interfaz, y si la imagen no se consume lo deja trabado (pantalla en negro)
             c.drawBitmap(imagen, null, new RectF(0, 0, w > 0 ? w : c.getWidth(), al > 0 ? al : c.getHeight()), suave);
             s.unlockCanvasAndPost(c);
         } catch (RuntimeException e) { Log.w("Camara", "cuadro", e); }

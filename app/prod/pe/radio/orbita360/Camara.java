@@ -17,6 +17,7 @@ import java.util.Collections;
 final class Camara {
     /** La misma que abre la app original. */
     private static final String ID = "1";
+    static final boolean GRABA = true;
     interface Aviso { void camara(boolean viva, String error); }
 
     private final CameraManager cm;
@@ -42,7 +43,7 @@ final class Camara {
     void grabar(boolean si) { h.post(() -> { grabando = si; pedir(); }); }
 
     private final Runnable otraVez = this::intentar;
-    private void fallo(String e) { Log.w("Camara", e); soltar(); aviso.camara(false, e); if (quiere) { h.removeCallbacks(otraVez); h.postDelayed(otraVez, 3000); } }
+    private void fallo(String e) { Registro.anotar("cámara: " + e); soltar(); aviso.camara(false, e); if (quiere) { h.removeCallbacks(otraVez); h.postDelayed(otraVez, 3000); } }
 
     private void soltar() {
         h.removeCallbacks(otraVez);

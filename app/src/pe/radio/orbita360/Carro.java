@@ -10,10 +10,9 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 /** El carro en 3D (assets/carro.bin, el mismo archivo que usa Órbita Lite), dibujado dentro de la escena de las cámaras. */
-final class Carro {
+final class Carro implements Escena.Coche {
     private static final int BAJA = 0, ALTA = 1, DIA = 2, POSICION = 3, NIEBLA = 4, GIRO_I = 5, GIRO_D = 6, COLA = 7, FRENO = 8, REVERSA = 9, TERCERA = 10, LUCES = 14;
     /** Coordenadas del carro (x adelante, y arriba, z derecha) a las del mundo (x derecha, y adelante, z arriba). */
-    private static final float[] AL_MUNDO = {0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1};
 
     private final Context ctx;
     private final Runnable listo;
@@ -80,7 +79,7 @@ final class Carro {
 
     private static final String VS = "#version 300 es\nprecision highp float;layout(location=0) in vec4 a;layout(location=1) in vec4 b;uniform mat4 mvp,m;uniform vec4 A[64],B[64];uniform vec3 E[64];uniform vec4 alarma;"
             + "out vec3 n,w,e;flat out vec4 c,d;out float o;void main(){vec3 p=a.xyz*(3./32767.);w=(m*vec4(p,1.)).xyz;n=mat3(m)*b.xyz;float ton=floor((a.w+.5)/64.);int i=int(a.w+.5-ton*64.);c=A[i];c.rgb*=ton/255.;d=B[i];e=E[i];"
-            + "if(d.w>.5&&d.w<1.5&&alarma.a>0.){c.rgb=mix(c.rgb,vec3(.686,.032,.025),alarma.a);c.a*=1.-alarma.a;e+=vec3(.22,.005,.002)*alarma.a;}o=b.w;gl_Position=mvp*vec4(p,1.);}";
+            + "if(d.w>.5&&d.w<1.5&&alarma.a>0.){c.rgb*=1.+.25*alarma.a;}o=b.w;gl_Position=mvp*vec4(p,1.);}";
     private static final String FS = "#version 300 es\nprecision highp float;in vec3 n,w,e;flat in vec4 c,d;in float o;uniform vec3 ojo;uniform samplerCube cubo;uniform float amb;out vec4 f;\n" + LUZ
             + "vec3 env(vec3 r,float l){vec3 s=textureLod(cubo,r,l).rgb;return s*s*8.;}\n"
             + "vec3 sol(vec3 N,vec3 V,vec3 L,vec3 F,float a2){vec3 H=normalize(L+V);float h=max(dot(N,H),0.),l=max(dot(N,L),0.),v=max(dot(N,V),.05),k=h*h*(a2-1.)+1.;return F*(a2/(3.1416*k*k)*l*.25/max(mix(l*v,1.,.35),.05));}\n"
@@ -93,7 +92,7 @@ final class Carro {
             + "if(bar>.5){float k=.04+.96*pow(1.-nv,5.);x=x*(1.-k)+env(R,1.1)*k*so*amb+sol(N,V,L1,vec3(.04),.0001)*.4*s1;}"
             + "x+=e;float al2=d.z;if(al2<.99){float g=dot(env(R,.1),vec3(.33))*(.04+.96*pow(1.-nv,5.));al2=clamp(al2+g*.35,0.,1.);}f=vec4(tono(x),al2);}";
     /** El contexto de dibujo es nuevo: hay que volver a subir todo. */
-    void nuevoContexto() { prog = Gl.programa(VS, FS); subido = false; }
+    @Override public void nuevoContexto() { prog = Gl.programa(VS, FS); subido = false; }
 
     private void subir(Datos d) {
         int[] n = new int[2];
@@ -140,27 +139,24 @@ final class Carro {
     private static float hacia(float de, float a, float dt, float v) { float d = a - de; return Math.abs(d) < 0.003f ? a : de + d * (1 - (float) Math.exp(-dt * v)); }
 
     /** Avanza puertas, luces y ruedas. Devuelve si algo se sigue moviendo. */
-    boolean mover(Auto a, float dt, long t) {
-        boolean s = false, prende = t % 720 < 380, r = a.reversa();
-        for (int i = 0; i < 5; i++) { float q = a.puerta[i] ? 1 : 0; if (abre[i] != q) { abre[i] = hacia(abre[i], q, dt, 8); s = true; } }
-        quiere[GIRO_I] = (a.izquierda || a.emergencia) && prende ? 1 : 0;
-        quiere[GIRO_D] = (a.derecha || a.emergencia) && prende ? 1 : 0;
-        quiere[REVERSA] = r ? 1 : 0; quiere[FRENO] = quiere[TERCERA] = r && a.velocidad == 0 ? 1 : 0; quiere[DIA] = 1;
-        s |= a.izquierda || a.derecha || a.emergencia;
+    @Override public boolean mover(boolean[] puertas, boolean izq, boolean der, boolean emergencia, boolean r, float kmh, float g, float dt, long t) {
+        boolean s = false, prende = t % 720 < 380;
+        for (int i = 0; i < 5; i++) { float q = puertas[i] ? 1 : 0; if (abre[i] != q) { abre[i] = hacia(abre[i], q, dt, 8); s = true; } }
+        quiere[GIRO_I] = (izq || emergencia) && prende ? 1 : 0;
+        quiere[GIRO_D] = (der || emergencia) && prende ? 1 : 0;
+        quiere[REVERSA] = r ? 1 : 0; quiere[FRENO] = quiere[TERCERA] = r && kmh == 0 ? 1 : 0; quiere[DIA] = 1;
+        s |= izq || der || emergencia;
         for (int i = 0; i < LUCES; i++) if (brillo[i] != quiere[i]) { brillo[i] = hacia(brillo[i], quiere[i], dt, 22); s = true; }
-        float g = a.ruedas();
         if (guia != g) { guia = hacia(guia, g, dt, 10); s = true; }
-        if (a.velocidad > 0) { giroRueda = (giroRueda - (float) Math.toDegrees((r ? -1 : 1) * a.velocidad / 3.6f * dt / 0.37f)) % 360; s = true; }
+        if (kmh > 0) { giroRueda = (giroRueda - (float) Math.toDegrees((r ? -1 : 1) * kmh / 3.6f * dt / 0.37f)) % 360; s = true; }
         return s;
     }
 
-    /** `pvMundo`: proyección × vista de la escena; `ox, oy, oz`: el ojo en el mundo. */
-    void dibujar(float[] pvMundo, float ox, float oy, float oz) {
+    @Override public void dibujar(float[] pv, float[] o) {
         Datos d = datos;
         if (d == null || prog == 0) return;
         if (!subido) subir(d);
-        Matrix.multiplyMM(PV, 0, pvMundo, 0, AL_MUNDO, 0);
-        ojo[0] = oy; ojo[1] = oz; ojo[2] = ox;
+        System.arraycopy(pv, 0, PV, 0, 16); System.arraycopy(o, 0, ojo, 0, 3);
         az = (float) Math.toDegrees(Math.atan2(-ojo[2], ojo[0]));
         el = (float) Math.toDegrees(Math.atan2(ojo[1] - 0.72f, Math.hypot(ojo[0], ojo[2])));
         GLES30.glEnable(GLES30.GL_DEPTH_TEST);

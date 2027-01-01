@@ -40,7 +40,7 @@ final class Grabador {
     volatile Estado estado = Estado.APAGADO;
     volatile long desde;
 
-    Grabador(Almacen a, Ajuste aj, Aviso aviso) {
+    Grabador(Almacen a, Ajuste aj, boolean video, Aviso aviso) {
         almacen = a; this.aj = aj; this.aviso = aviso;
         int w = Calibracion.W, al = Calibracion.H * 4;
         if (!cabe(w, al)) { w = 480; al = 1080; }
@@ -48,7 +48,7 @@ final class Grabador {
         hilo.start();
         h = new Handler(hilo.getLooper());
         Surface s = null;
-        try {
+        if (video) try {
             MediaFormat f = MediaFormat.createVideoFormat("video/avc", w, al);
             f.setInteger(MediaFormat.KEY_BIT_RATE, bits());
             f.setInteger(MediaFormat.KEY_FRAME_RATE, 25);
@@ -59,7 +59,7 @@ final class Grabador {
             cod.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             s = Codificador.entrada(cod);
             cod.start();
-        } catch (Exception e) { Log.e("Grabador", "sin codificador", e); if (cod != null) cod.release(); cod = null; s = null; }
+        } catch (Exception e) { Registro.falla("sin codificador", e); if (cod != null) cod.release(); cod = null; s = null; }
         entrada = s;
     }
 
@@ -78,6 +78,7 @@ final class Grabador {
     /** El tramo que se está grabando no se borrará solo. */
     void proteger() { proteger = estado == Estado.GRABANDO; }
     boolean protegido() { return proteger; }
+    boolean listo() { return cod != null; }
     boolean roto() { return estado == Estado.ERROR && cod == null; }
     void terminar() { h.post(() -> { quiere = false; h.removeCallbacks(otraVez); cerrar(); if (cod != null) { cod.release(); cod = null; } hilo.quitSafely(); }); }
 
@@ -110,7 +111,7 @@ final class Grabador {
 
     /** El codificador murió: se cierra bien lo grabado y el servicio arma uno nuevo. */
     private void romper(Exception e) {
-        Log.e("Grabador", "codificador", e);
+        Registro.falla("codificador", e);
         cerrar();
         if (cod != null) { cod.release(); cod = null; }
         pon(Estado.ERROR);
