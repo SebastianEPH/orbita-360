@@ -194,6 +194,8 @@ public final class Menu extends Activity {
 
     private void calibracion() {
         Calibracion k = al.cargar();
+        titulo("Pruebas");
+        si("Modo test", "Muestra el botón Guardar en la cámara. Cada toque deja en el USB una carpeta nueva con las 4 cámaras, todas las vistas y los datos del carro", "modo_test");
         titulo("En uso");
         if (k == null) fila("Sin calibración", "Las cuatro cámaras se ven por separado, pero no unidas", null);
         else {

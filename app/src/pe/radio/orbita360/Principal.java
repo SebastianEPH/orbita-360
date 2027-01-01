@@ -26,6 +26,7 @@ public final class Principal extends Activity implements Vista360.Anfitrion {
     @Override public void salir() { moveTaskToBack(true); }
     @Override public void tocarCarro() { salir(); }
     @Override public void alMenu() { }
+    @Override public android.view.SurfaceView dibujo() { return dibujo; }
     @Override public void onBackPressed() { salir(); }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); }
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) { v.permisos(); }

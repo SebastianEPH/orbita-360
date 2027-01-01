@@ -31,6 +31,9 @@ App de cámara 360 propia para la autorradio del dueño (NWD K4811, Unisoc UIS85
 - **Uniones y deformación** (opcionales en `calibracion.json`): `costuras` = {esquina: [ángulo, ancho]} (0 hacia el costado, 90 hacia adelante o atrás; sin eso, 45 y 22) y `deformacion` en cada cámara (17 × 10 puntos, en píxeles).
   Un objeto alto cerca de una esquina solo sale entero si la unión no lo cruza. `Calibracion.java` y `../config-360-rav4/auto/fotos.py` deben calcular lo mismo.
 - **Vista 3D**: la pared del tazón que queda entre quien mira y el carro no se dibuja (pedido del dueño: le tapaba lo de adentro).
+- **Modo test** (`Prueba`, ajuste `modo_test`, menú → Calibración): botón «Guardar» en la cámara. Cada toque crea `OrbitaPruebas/<fecha_hora>/` en el USB: `pantalla.jpg` (lo que se veía), `foto_0001.jpg` (las 4 apiladas; `fotos.py` abre la carpeta tal cual),
+  `camara_*.jpg`, `frame_0` sin pérdida, `calibracion.json`, `datos.json` (velocidad, palanca, puertas: los espejos llevan cámara) y 14 vistas ya unidas, 8 de ellas en 3D cada 45°. Con el carro andando o en reversa no recorre las vistas, para no cambiarle la pantalla
+  a quien maneja; tocar la pantalla también corta el recorrido. Después deja lo que se estaba viendo.
 - **Fotos para calibrar** (`Sesion`): una cada 2 a 30 s, al USB, en `OrbitaCalibracion/<fecha>/`. Toma la imagen del procesador; si no llega, la de la pantalla.
 - **La calibración del USB se pone sola si su `fecha` es más nueva** (`Almacen.calibracionMasNueva`): la radio se quedó con la antigua y el tanque salía partido aunque en la vista previa no. Al cambiar la calibración, copiarla también a `Orbita360/` del USB.
 - **calibracion.json** lo genera `auto/orbita.py` en `../config-360-rav4` a partir de los 32 puntos. La app no recalcula nada: así lo que se ve al calibrar es lo que se ve en la radio.

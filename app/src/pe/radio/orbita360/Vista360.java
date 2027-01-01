@@ -25,7 +25,7 @@ import java.io.File;
 /** La cámara 360: sus controles y lo que se ve. Va encima del dibujo 3D, sea el suyo o el del launcher. */
 public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio.Pantalla {
     /** La pantalla donde vive. */
-    public interface Anfitrion { void salir(); void tocarCarro(); void alMenu(); }
+    public interface Anfitrion { void salir(); void tocarCarro(); void alMenu(); /** Donde se dibuja, para sacarle fotos. */ android.view.SurfaceView dibujo(); }
 
     private final Activity act;
     private final Anfitrion casa;
@@ -35,6 +35,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     private Barra barra;
     private TextView rec, aviso, nombre;
     private Palanca palanca;
+    private TextView guardar;
     private Flechas flechas;
     private Ajuste aj;
     private int boton;
@@ -65,6 +66,9 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         flechas = new Flechas(a);
         FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(px(300), px(64), Gravity.TOP | Gravity.CENTER_HORIZONTAL); fl.topMargin = px(14);
         r.addView(flechas, fl);
+        guardar = texto(22, 0xFFFFFFFF); guardar.setGravity(Gravity.CENTER); guardar.setMinWidth(px(150)); guardar.setPadding(px(20), px(18), px(20), px(18)); fondo(guardar, 0xE61E6BD6);
+        guardar.setText("Guardar"); guardar.setVisibility(GONE); guardar.setOnClickListener(x -> probar());
+        r.addView(guardar, en(Gravity.CENTER_VERTICAL | Gravity.END, 0, 0, 16, 0));
         barra = new Barra(a, this);
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, px(102), Gravity.BOTTOM);
         r.addView(barra, p);
@@ -103,6 +107,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         pedir();
         escena.ajustes(aj);
         Servicio.iniciar(act);
+        guardar.setVisibility(aj.si("modo_test") ? VISIBLE : GONE);
         barra.asomar();
         post(conectar);
         quieta();
@@ -141,6 +146,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     public void pausar() { parar(false); }
     private void parar(boolean quitada) {
         if (!visible) return;
+        if (prueba != null) prueba.cortar();
         visible = false;
         if (sesion != null) sesion.terminar();
         for (Runnable x : new Runnable[]{conectar, finVuelta, reloj, alFondoQuieta}) removeCallbacks(x);
@@ -160,6 +166,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     private void quieta() { removeCallbacks(alFondoQuieta); int m = aj.num("permanencia"); if (m > 0) postDelayed(alFondoQuieta, m * 60000L); }
 
     @Override public boolean dispatchTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN && prueba != null) prueba.cortar();
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) barra.asomar();
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { Servicio s = Servicio.yo; if (s != null) s.tocada(); quieta(); if (dando) { removeCallbacks(finVuelta); finVuelta.run(); } }
         return super.dispatchTouchEvent(e);
@@ -202,8 +209,8 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     }
 
     // ======================= lo que avisa el servicio =======================
-    @Override public void carro(Auto a) { escena.auto(a); palanca.poner(a.palanca); flechas.poner(a.izquierda || a.emergencia, a.derecha || a.emergencia); }
-    @Override public void ir(int b) { if (dando) { dando = false; removeCallbacks(finVuelta); } boton = Math.min(b, Vistas.DE.length - 1); entera = false; sitio = null; mostrar(); }
+    @Override public void carro(Auto a) { if (prueba != null && !quieto(a)) prueba.cortar(); escena.auto(a); palanca.poner(a.palanca); flechas.poner(a.izquierda || a.emergencia, a.derecha || a.emergencia); }
+    @Override public void ir(int b) { if (prueba != null) prueba.cortar(); if (dando) { dando = false; removeCallbacks(finVuelta); } boton = Math.min(b, Vistas.DE.length - 1); entera = false; sitio = null; mostrar(); }
     @Override public void calibrada(Calibracion k) { escena.calibracion(k); }
     @Override public void alFondo() { casa.salir(); }
 
@@ -234,6 +241,37 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
             m.recycle();
             String x = t; act.runOnUiThread(() -> Toast.makeText(act, x, Toast.LENGTH_SHORT).show());
         }).start());
+    }
+
+    // ======================= modo test =======================
+    private Prueba prueba;
+    private static boolean quieto(Auto a) { return !a.reversa() && !(a.sabeVelocidad && a.velocidad > 0); }
+
+    /** El botón «Guardar»: ver {@link Prueba}. */
+    private void probar() {
+        if (prueba != null || unido == null || !visible) return;
+        if (sesion != null) { Toast.makeText(act, "Primero termina las fotos para calibrar", Toast.LENGTH_SHORT).show(); return; }
+        if (!escena.conImagen()) { Toast.makeText(act, "Todavía no hay imagen de las cámaras", Toast.LENGTH_SHORT).show(); return; }
+        Auto a = unido.auto;
+        float[] s = escena.sitioAhora(), g = escena.girada();
+        org.json.JSONObject d = new org.json.JSONObject();
+        try {
+            d.put("fecha", Almacen.ahora("yyyy-MM-dd HH:mm:ss")).put("version", Act.currentVersion(act)).put("viendo", Vistas.nombre(vista()) + (entera ? " (pantalla completa)" : ""));
+            if (s != null) d.put("carro_en_su_sitio", new org.json.JSONArray(java.util.Arrays.asList(s[0], s[1], s[2], s[3], s[4], s[5])));
+            d.put("palanca", a.palanca).put("reversa", a.reversa()).put("velocidad", a.sabeVelocidad ? (Object) a.velocidad : org.json.JSONObject.NULL).put("timon", a.volante).put("freno_mano", a.frenoMano == null ? org.json.JSONObject.NULL : a.frenoMano);
+            org.json.JSONArray p = new org.json.JSONArray(); for (boolean x : a.puerta) p.put(x);
+            d.put("puertas_abiertas", p).put("calibracion", unido.cal == null ? org.json.JSONObject.NULL : unido.cal.fecha);   // conductor, copiloto, atrás izquierda, atrás derecha, maletera
+        } catch (org.json.JSONException e) { Registro.falla("datos de la prueba", e); }
+        guardar.setEnabled(false); guardar.setAlpha(.45f);
+        prueba = new Prueba(this, act, escena, casa.dibujo(), d, quieto(a), () -> {
+            if (s != null && sitio != null) sitio = s;
+            mostrar();
+            if (s == null) escena.girar(g[0], g[1], g[2]);
+        }, hora -> {
+            prueba = null;
+            guardar.setEnabled(true); guardar.setAlpha(1);
+            if (hora != null) guardar.setText("Guardar\núltima " + hora);
+        });
     }
 
     /** Adelante y atrás arriba; izquierda y derecha abajo. */

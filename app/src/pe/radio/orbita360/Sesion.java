@@ -1,8 +1,6 @@
 package pe.radio.orbita360;
 
 import android.app.Activity;
-import android.graphics.Bitmap;
-import android.graphics.ImageFormat;
 import android.graphics.Rect;
 import android.graphics.YuvImage;
 import android.graphics.drawable.GradientDrawable;
@@ -12,8 +10,6 @@ import android.widget.TextView;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Fotos seguidas de las cuatro cámaras, tal como llegan, para calibrar en la computadora (config-360-rav4/auto/fotos.py). Con el carro quieto.
@@ -68,24 +64,12 @@ final class Sesion {
                 + (fotos == 1 ? "1 foto" : fotos + " fotos") + " en el USB, en la carpeta " + CARPETA + "/" + d.getName() + ".");
     }
 
-    /** Lo que entrega la cámara, sin pasar por la tarjeta gráfica; si la radio no lo da, lo que se está dibujando. */
     private byte[] foto() throws Exception {
-        Servicio s = Servicio.yo;
+        YuvImage y = Prueba.cruda(escena);
         ByteArrayOutputStream o = new ByteArrayOutputStream(2 << 20);
-        Grabador g = s == null ? null : s.grabador;
-        if (g != null && !porPantalla) {
-            CompletableFuture<byte[]> p = new CompletableFuture<>();
-            g.pedida = p;
-            try { byte[] n = p.get(3, TimeUnit.SECONDS); int w = g.anchoCopia, h = n.length * 2 / 3 / w; new YuvImage(n, ImageFormat.NV21, w, h, null).compressToJpeg(new Rect(0, 0, w, h), 96, o); return o.toByteArray(); }
-            catch (java.util.concurrent.TimeoutException e) { g.pedida = null; porPantalla = true; Registro.anotar("fotos para calibrar: se toman de la pantalla"); }
-        }
-        CompletableFuture<Bitmap> p = new CompletableFuture<>();
-        escena.foto(p::complete);
-        Bitmap b = p.get(4, TimeUnit.SECONDS);
-        b.compress(Bitmap.CompressFormat.JPEG, 96, o); b.recycle();
+        y.compressToJpeg(new Rect(0, 0, y.getWidth(), y.getHeight()), 96, o);
         return o.toByteArray();
     }
-    private boolean porPantalla;
 
     void terminar() { synchronized (this) { fin = true; notifyAll(); } }
 

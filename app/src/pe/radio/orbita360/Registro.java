@@ -25,6 +25,7 @@ public final class Registro {
     private static final long NACIO = SystemClock.elapsedRealtime();
     private static String ultima = ""; private static int veces;
     private Registro() { }
+    private static final java.util.ArrayDeque<String> previas = new java.util.ArrayDeque<>();   // lo anotado antes de poder escribir
 
     public static synchronized void iniciar(Context c) {
         if (ctx != null) return;
@@ -36,6 +37,7 @@ public final class Registro {
         Vigia.iniciar(ctx);
         h.post(Registro::camaras);
         alUsb();
+        synchronized (previas) { for (String l : previas) h.post(() -> escribir(l)); previas.clear(); }
     }
 
     /** Lo que pasó sin USB puesto también sirve: al ponerlo, se copia lo guardado en la radio a la carpeta «de_la_radio». */
@@ -56,8 +58,8 @@ public final class Registro {
 
     public static void anotar(String s) {
         Log.i("Registro", s);
-        if (h == null) return;
         String l = linea(s);
+        if (h == null) synchronized (previas) { if (previas.size() < 200) previas.add(l); return; }
         h.post(() -> {
             if (s.equals(ultima)) { if (++veces % 50 != 0) return; escribir(linea("(la línea anterior se repitió " + veces + " veces)")); return; }
             ultima = s; veces = 0; escribir(l);

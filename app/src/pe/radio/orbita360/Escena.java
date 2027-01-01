@@ -171,6 +171,10 @@ public final class Escena {
     public boolean listaEn3D() { return deCual != null && deCual == cal && conCarro; }
 
     void ver(int v, boolean completa, boolean gira) { sitio = null; vista = v; entera = completa; this.gira = gira; orbita = sube = 0; acerca = 1; requestRender(); }
+    /** Deja la vista 3D como si se hubiera girado con el dedo. */
+    void girar(float grados, float altura, float cerca) { orbita = grados; sube = altura; acerca = cerca; requestRender(); }
+    /** Cuánto se giró con el dedo: lo mismo que recibe {@link #girar}. */
+    float[] girada() { return new float[]{orbita, sube, acerca}; }
     private volatile boolean gira;
     private float acerca = 1, pinza;
     void ajustes(Ajuste a) {
