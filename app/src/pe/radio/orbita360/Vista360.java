@@ -35,6 +35,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     private Barra barra;
     private TextView rec, aviso, nombre;
     private Palanca palanca;
+    private Flechas flechas;
     private Ajuste aj;
     private int boton;
     private boolean entera, visible, presentada, dando, pedidos;
@@ -61,6 +62,9 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         r.addView(nombre, en(Gravity.TOP | Gravity.END, 0, 16, 16, 0));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(232), px(56), Gravity.BOTTOM | Gravity.END); lp.setMargins(0, 0, px(16), px(16));
         r.addView(palanca, lp);
+        flechas = new Flechas(a);
+        FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(px(300), px(64), Gravity.TOP | Gravity.CENTER_HORIZONTAL); fl.topMargin = px(14);
+        r.addView(flechas, fl);
         barra = new Barra(a, this);
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, px(102), Gravity.BOTTOM);
         r.addView(barra, p);
@@ -198,7 +202,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     }
 
     // ======================= lo que avisa el servicio =======================
-    @Override public void carro(Auto a) { escena.auto(a); palanca.poner(a.palanca); }
+    @Override public void carro(Auto a) { escena.auto(a); palanca.poner(a.palanca); flechas.poner(a.izquierda || a.emergencia, a.derecha || a.emergencia); }
     @Override public void ir(int b) { if (dando) { dando = false; removeCallbacks(finVuelta); } boton = Math.min(b, Vistas.DE.length - 1); entera = false; sitio = null; mostrar(); }
     @Override public void calibrada(Calibracion k) { escena.calibracion(k); }
     @Override public void alFondo() { casa.salir(); }
