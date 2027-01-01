@@ -96,6 +96,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         pedir();
         escena.ajustes(aj);
         Servicio.iniciar(act);
+        barra.asomar();
         post(conectar);
         quieta();
     }
@@ -147,6 +148,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     private void quieta() { removeCallbacks(alFondoQuieta); int m = aj.num("permanencia"); if (m > 0) postDelayed(alFondoQuieta, m * 60000L); }
 
     @Override public boolean dispatchTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) barra.asomar();
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { Servicio s = Servicio.yo; if (s != null) s.tocada(); quieta(); if (dando) { removeCallbacks(finVuelta); finVuelta.run(); } }
         return super.dispatchTouchEvent(e);
     }

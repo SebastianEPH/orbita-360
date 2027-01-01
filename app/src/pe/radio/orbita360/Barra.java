@@ -8,7 +8,7 @@ import android.graphics.Typeface;
 import android.view.MotionEvent;
 import android.view.View;
 
-/** La barra de abajo: un botón por vista, con su nombre, y a la derecha la foto y los ajustes. Un toque, una vista: nada cambia al repetir. Se esconde sola y queda el botón redondo. */
+/** La barra de abajo: un botón por vista, con su nombre, y a la derecha la foto y los ajustes. Un toque, una vista: nada cambia al repetir. Se esconde sola; el botón redondo que la abre sale al tocar la pantalla y se va a los 3 segundos. */
 final class Barra extends View {
     interface Aviso { void boton(int b); void foto(); void menu(); void escondida(boolean si); }
 
@@ -20,7 +20,14 @@ final class Barra extends View {
     private final float d;
     private int puesto, apretado = -1;
     private boolean abierta;
-    private final Runnable esconder = () -> abrir(false);
+    private final Runnable esconder = () -> abrir(false), irse = () -> animate().alpha(0).setDuration(300).withEndAction(() -> { if (!abierta) asomado = false; }).start();
+    private boolean asomado;
+    /** Muestra el botón redondo 3 segundos. Con la barra abierta no hace nada. */
+    void asomar() {
+        if (abierta) return;
+        removeCallbacks(irse); animate().cancel(); setAlpha(1);
+        asomado = true; invalidate(); postDelayed(irse, 3000);
+    }
 
     Barra(Context c, Aviso a) { super(c); aviso = a; d = getResources().getDisplayMetrics().density; setContentDescription("Barra de vistas"); p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); }
 
@@ -28,7 +35,7 @@ final class Barra extends View {
 
     void abrir(boolean si) {
         removeCallbacks(esconder);
-        if (si) postDelayed(esconder, 6000);
+        if (si) { removeCallbacks(irse); animate().cancel(); setAlpha(1); asomado = false; postDelayed(esconder, 6000); }
         if (abierta != si) { abierta = si; aviso.escondida(!si); invalidate(); }
     }
 
@@ -40,6 +47,7 @@ final class Barra extends View {
         float h = getHeight(), a = ancho();
         p.setStyle(Paint.Style.FILL);
         if (!abierta) {
+            if (!asomado) return;
             float t = h / 2;
             p.setColor(0x80101418); c.drawCircle(t, t, 27 * d, p);
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4 * d); p.setColor(CLARO); c.drawCircle(t, t, 14 * d, p);
@@ -88,7 +96,7 @@ final class Barra extends View {
     }
 
     private int en(float x) {
-        if (!abierta) return x < getHeight() ? 0 : -1;
+        if (!abierta) return asomado && x < getHeight() ? 0 : -1;
         for (int i = 0; i < N; i++) if (x >= x(i) && x < x(i) + ancho()) return i;
         return -1;
     }
