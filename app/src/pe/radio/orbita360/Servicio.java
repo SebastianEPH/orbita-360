@@ -192,6 +192,9 @@ public final class Servicio extends Service implements SensorEventListener {
     } };
 
     /** 1 = contacto puesto; 3, 2 y 0 = apagándose. */
+    /** La radio está despierta, aunque no haya llegado el aviso de contacto. */
+    public static void despertar() { Servicio s = yo; if (s != null) s.ui.post(() -> s.contacto(1)); }
+
     private int avisado = -1;
     private void contacto(int e) {
         if (e < 0) return;
