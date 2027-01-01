@@ -73,6 +73,16 @@ public final class ReglasPrueba {
         c.derecha = true; ve(); es("direccional en N", true, Vistas.DERECHA);
         c.derecha = false; ve(); es("la apaga en N: se queda donde estaba", true, Vistas.DERECHA);
 
+        nuevo("Direccional: solo por debajo de 15 km/h");
+        carro("D", false, 40); c.derecha = true; ve(); es("a 40, cambiando de carril: no se abre", false, 0);
+        carro("D", false, 14); es("frena a 14: todavía no", false, 0);
+        carro("D", false, 10); es("a 10, ya doblando: se abre a ese lado", true, Vistas.DERECHA);
+        carro("D", false, 14); es("a 14 sigue", true, Vistas.DERECHA);
+        carro("D", false, 15); es("a 15 se va", false, 0);
+        carro("D", false, 13); es("baja a 13: no vuelve", false, 0);
+        c.derecha = false; ve(); carro("D", false, 14); c.izquierda = true; ve(); es("la pone de nuevo a 14: se abre", true, Vistas.IZQUIERDA);
+        c.izquierda = false; ve(); es("la apaga", false, 0);
+
         nuevo("La persona la quita");
         carro("R", false, 0); quita(); es("la quita en reversa", false, 0);
         carro("R", false, 3); es("sigue en R: no insiste", false, 0);

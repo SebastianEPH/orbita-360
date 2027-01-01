@@ -163,7 +163,7 @@ public final class Menu extends Activity {
         si("Al poner reversa", null, "abrir_reversa");
         elegir("Maniobra: solo por debajo de", "Después de la reversa la cámara sigue abierta aunque cambies de palanca. Pasar por neutro no cambia nada. Termina en P con el freno de mano, al poner el freno de mano estando en neutro, o al pasar esta velocidad", "maniobra_hasta", new int[]{10, 15, 20, 25}, new String[]{"10 km/h", "15 km/h", "20 km/h", "25 km/h"});
         si("Con las direccionales", null, "abrir_direccional");
-        elegir("Direccionales: solo por debajo de", null, "abrir_hasta", new int[]{0, 10, 20, 30, 40, 60}, new String[]{"Cualquier velocidad", "10 km/h", "20 km/h", "30 km/h", "40 km/h", "60 km/h"});
+        elegir("Direccionales: solo por debajo de", null, "abrir_hasta", new int[]{0, 10, 15, 20, 30, 40, 60}, new String[]{"Cualquier velocidad", "10 km/h", "15 km/h", "20 km/h", "30 km/h", "40 km/h", "60 km/h"});
         si("Al ir despacio", "Con la palanca en D: para estacionarse, pasar por lugares estrechos o el tráfico. Si la quitas, no vuelve a salir hasta pasar la velocidad de más abajo", "abrir_lento");
         elegir("Ir despacio: abrir por debajo de", null, "lento_abre", new int[]{5, 7, 10, 15}, new String[]{"5 km/h", "7 km/h", "10 km/h", "15 km/h"});
         elegir("Ir despacio: cerrar al pasar de", null, "lento_cierra", new int[]{15, 20, 25, 30, 40}, new String[]{"15 km/h", "20 km/h", "25 km/h", "30 km/h", "40 km/h"});

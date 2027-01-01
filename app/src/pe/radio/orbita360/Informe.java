@@ -70,7 +70,7 @@ public final class Informe {
         try { radio(c, t); } catch (Exception e) { t.append("Radio: ").append(e).append("\n"); }
         try { Almacen.escribir(new File(d, "resumen.txt"), t.toString().getBytes("UTF-8")); } catch (IOException e) { Registro.falla("informe", e); }
         File r = c.getExternalFilesDir(null);
-        if (r != null) for (String n : new String[]{"registro.txt", "registro_anterior.txt", "obd.txt", "obd_anterior.txt"}) copiar(new File(r, n), new File(d, n), 4 << 20);
+        if (r != null) for (String n : new String[]{"registro.txt", "registro_anterior.txt", "obd.txt", "obd_anterior.txt", "luces.txt", "luces_anterior.txt"}) copiar(new File(r, n), new File(d, n), 4 << 20);
         copiar(new File(c.getFilesDir(), "calibracion.json"), new File(d, "calibracion.json"), 1 << 20);
         // la calibración de la app de fábrica, para comparar
         File[] o = new File(Environment.getExternalStorageDirectory(), "3603D").listFiles();

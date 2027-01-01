@@ -6,7 +6,7 @@ package pe.radio.orbita360;
  *
  * Manda la primera que se cumpla, en este orden:
  *   1. REVERSA      palanca en R                              → mira atrás. Empieza una maniobra
- *   2. DIRECCIONAL  izquierda o derecha                       → mira a ese lado
+ *   2. DIRECCIONAL  izquierda o derecha, a menos de 15 km/h    → mira a ese lado. Más rápido estorba (pedido del dueño): no se abre, y si estaba abierta se va
  *   3. EMERGENCIA   luces de emergencia                       → mira atrás
  *   4. CERCA        un sensor ve algo muy cerca               → vista 3D
  *   5. PUERTA       se abrió una puerta (apagada de fábrica)  → mira adelante
@@ -52,7 +52,7 @@ final class Reglas {
     static final class Numeros {
         boolean reversa = true, direccional = true, emergencia = true, puerta = false, despacio = true;
         int maniobraHasta = 15;
-        int direccionalHasta = 0;                                   // km/h; 0 = a cualquier velocidad
+        int direccionalHasta = 15;                                  // km/h; 0 = a cualquier velocidad
         int cercaCm = 0;                                            // 0 = nunca
         int despacioAbre = 7, despacioCierra = 25, despacioRearma = 30;
         int esperaReversa = 3, esperaDireccional = 0;               // segundos antes de cerrar
@@ -76,6 +76,8 @@ final class Reglas {
 
     Numeros n = new Numeros();
     private boolean maniobra, despacio, quitada;
+    /** Con la direccional puesta: va lo bastante lento. Si se pasó, vuelve recién 5 km/h más abajo, para que no aparezca y desaparezca en el borde. */
+    private boolean lento, doblando;
     /** En la mirada anterior estaba en N con el freno de mano suelto. */
     private boolean neutroSuelto;
     private Regla callada;
@@ -108,10 +110,18 @@ final class Reglas {
         if (!n.despacio || maniobra || "P".equals(c.marcha) || r || c.velocidad > n.despacioCierra) despacio = false;
         else if (avanza && c.sabeVelocidad && c.velocidad < n.despacioAbre) despacio = true;
 
+        // ---- direccional: solo despacio ----
+        boolean dobla = c.izquierda || c.derecha;
+        if (n.direccionalHasta == 0 || !c.sabeVelocidad) lento = true;
+        else if (!dobla || !doblando) lento = c.velocidad < n.direccionalHasta;
+        else if (c.velocidad >= n.direccionalHasta) lento = false;
+        else if (c.velocidad <= n.direccionalHasta - 5) lento = true;
+        doblando = dobla;
+
         // ---- cuál manda ----
         Decision d = new Decision();
         if (r) poner(d, n.reversa ? Regla.REVERSA : Regla.NADA, Vistas.ATRAS, "Palanca en R");
-        else if ((c.izquierda || c.derecha) && n.direccional && (n.direccionalHasta == 0 || c.velocidad < n.direccionalHasta)) poner(d, Regla.DIRECCIONAL, c.izquierda ? Vistas.IZQUIERDA : Vistas.DERECHA, "Direccional " + (c.izquierda ? "izquierda" : "derecha"));
+        else if (dobla && n.direccional && lento) poner(d, Regla.DIRECCIONAL, c.izquierda ? Vistas.IZQUIERDA : Vistas.DERECHA, "Direccional " + (c.izquierda ? "izquierda" : "derecha"));
         else if (c.emergencia && n.emergencia) poner(d, Regla.EMERGENCIA, Vistas.ATRAS, "Luces de emergencia");   // importa quién viene atrás
         else if (n.cercaCm > 0 && c.velocidad <= 20 && c.cerca * 100 <= n.cercaCm) poner(d, Regla.CERCA, Vistas.LIBRE, "Hay algo a " + Math.round(c.cerca * 100) + " cm");
         else if (n.puerta && c.puerta) poner(d, Regla.PUERTA, Vistas.ADELANTE, "Puerta abierta");
