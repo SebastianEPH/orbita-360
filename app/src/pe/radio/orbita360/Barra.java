@@ -16,7 +16,7 @@ final class Barra extends View {
     interface Aviso { void boton(int b); void foto(); void menu(); void escondida(boolean si); }
 
     private static final String[] NOMBRE = {"Adelante", "Atrás", "Izquierda", "Derecha", "Llantas", "3D", "Foto", "Ajustes"};
-    private static final int N = NOMBRE.length, FOTO = 6, CLARO = 0xFFF2F5F7, AZUL = 0xFF1E7BEA, PLACA = 0xFFC3CAD1;
+    private static final int N = NOMBRE.length, FOTO = 6, CLARO = 0xFFF2F5F7, AZUL = 0xFF1E7BEA, FONDO = 0xF2DFE3E7, TINTA = 0xFF14181C;   // barra clara: el carro es gris oscuro y sobre negro se perdía
     private static final int[] FOTOS = {R.drawable.vista_adelante, R.drawable.vista_atras, R.drawable.vista_izquierda, R.drawable.vista_derecha, R.drawable.vista_llantas, R.drawable.vista_libre};
     private final Bitmap[] foto = new Bitmap[FOTOS.length];
     private final RectF donde = new RectF();
@@ -59,27 +59,25 @@ final class Barra extends View {
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4 * d); p.setColor(CLARO); c.drawCircle(t, t, 14 * d, p);
             return;
         }
-        p.setColor(0xD9101418); c.drawRect(0, 0, getWidth(), h, p);
+        p.setColor(FONDO); c.drawRect(0, 0, getWidth(), h, p);
         for (int i = 0; i < N; i++) {
             float x = x(i);
             boolean es = i == puesto;
-            if (es || i == apretado) { p.setStyle(Paint.Style.FILL); p.setColor(es ? AZUL : 0x30FFFFFF); c.drawRoundRect(x + 4 * d, 8 * d, x + a - 4 * d, h - 8 * d, 18 * d, 18 * d, p); }
+            if (es || i == apretado) { p.setStyle(Paint.Style.FILL); p.setColor(es ? AZUL : 0x22000000); c.drawRoundRect(x + 4 * d, 8 * d, x + a - 4 * d, h - 8 * d, 18 * d, 18 * d, p); }
             if (i < FOTOS.length) {   // el carro del dueño visto desde ese lado
                 Bitmap b = foto[i];
-                float k = Math.min((a - 28 * d) / b.getWidth(), (h - 56 * d) / b.getHeight()), w = b.getWidth() * k / 2, y = b.getHeight() * k / 2, m = 14 * d + (h - 56 * d) / 2;
-                // El carro es gris oscuro: va sobre una placa clara, si no se pierde en la barra
-                p.setStyle(Paint.Style.FILL); p.setColor(PLACA); c.drawRoundRect(x + 9 * d, 12 * d, x + a - 9 * d, h - 40 * d, 12 * d, 12 * d, p);
+                float k = Math.min((a - 22 * d) / b.getWidth(), (h - 50 * d) / b.getHeight()), w = b.getWidth() * k / 2, y = b.getHeight() * k / 2, m = 11 * d + (h - 50 * d) / 2;
                 donde.set(x + a / 2 - w, m - y, x + a / 2 + w, m + y);
                 p.setColor(0xFFFFFFFF); c.drawBitmap(b, null, donde, p);
             } else { c.save(); c.translate(x + a / 2, h / 2 - 12 * d); c.scale(1.35f * d, 1.35f * d); icono(c, i); c.restore(); }
-            p.setStyle(Paint.Style.FILL); p.setColor(CLARO); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(17 * d);
+            p.setStyle(Paint.Style.FILL); p.setColor(es ? CLARO : TINTA); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(17 * d);
             c.drawText(NOMBRE[i], x + a / 2, h - 19 * d, p);
         }
     }
 
     /** Foto y ajustes: trazos propios, en una cuadrícula de 40 centrada en 0. */
     private void icono(Canvas c, int i) {
-        p.setColor(CLARO); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
+        p.setColor(TINTA); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
         if (i == FOTO) {
             path.reset();
             path.moveTo(-15, -7); path.lineTo(-7, -7); path.lineTo(-4, -12); path.lineTo(4, -12); path.lineTo(7, -7); path.lineTo(15, -7); path.lineTo(15, 12); path.lineTo(-15, 12); path.close();
