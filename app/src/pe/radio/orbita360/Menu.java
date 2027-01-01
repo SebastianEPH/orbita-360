@@ -144,7 +144,6 @@ public final class Menu extends Activity {
         si("Vista de arriba a la derecha", "Si está apagado, va a la izquierda, del lado del conductor", "ave_derecha");
         si("Mostrar el carro", null, "carro");
         si("Vuelta al abrir", "El carro gira unos segundos al abrir la cámara a mano", "vuelta_inicio");
-        si("Recordar mirar alrededor", null, "aviso_mirar");
         titulo("Cada cámara");
         elegir("Forma de la imagen", "Cómo se ve cada cámara. No cambia la vista desde arriba ni los videos", "forma_camara", new int[]{0, 1, 2, 3}, new String[]{"Llena el recuadro, como la app de fábrica", "4:3", "16:9, tal como llega", "16:9, recortando los lados"});
         titulo("Cámara de atrás");

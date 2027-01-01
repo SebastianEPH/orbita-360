@@ -134,6 +134,9 @@ public final class Servicio extends Service implements SensorEventListener {
         if (falta > 0) ui.postDelayed(grabarLuego, falta); else grabador.empezar();
     }
 
+    /** Milisegundos que faltan para que empiece a grabar sola; 0 si no va a empezar o ya debería estar grabando. */
+    long contarGrabar() { return !aj.si("grabar") || !Camara.GRABA || !contacto || grabador == null || grabador.rendido() ? 0 : Math.max(0, encendido + aj.num("espera_grabar") * 1000L - android.os.SystemClock.elapsedRealtime()); }
+
     // ======================= pantalla =======================
     void conectar(Pantalla p) {
         pantalla = p;
@@ -161,7 +164,7 @@ public final class Servicio extends Service implements SensorEventListener {
             case SIN_MEMORIA: return "Sin memoria para grabar";
             case SIN_ESPACIO: return "Sin espacio para grabar";
             case ERROR: return "No se pudo grabar, reintentando";
-            default: return aj.si("grabar") && Camara.GRABA ? "Lista" : "Grabación apagada";
+            default: return aj.si("grabar") && Camara.GRABA ? "Lista" : "La grabación está apagada";
         }
     }
 
@@ -236,8 +239,8 @@ public final class Servicio extends Service implements SensorEventListener {
         if (auto.derecha) return Vistas.DERECHA;
         if (auto.emergencia) return Vistas.ANCHO_B;
         int r = aj.num("abrir_radar");
-        if (r > 0 && auto.velocidad <= 20 && auto.radarMinimo() * 100 <= r) return Vistas.RADAR;
-        if (aj.si("abrir_puerta") && auto.puertas()) return Vistas.ROTAR;
+        if (r > 0 && auto.velocidad <= 20 && auto.radarMinimo() * 100 <= r) return Vistas.LIBRE;
+        if (aj.si("abrir_puerta") && auto.puertas()) return Vistas.PUERTA;
         if (lento && !descartado) return LENTO;
         return -1;
     }
@@ -260,7 +263,7 @@ public final class Servicio extends Service implements SensorEventListener {
         if (motivo == antes) return;
         ui.removeCallbacks(alFondo);
         if (motivo >= 0) {
-            int b = motivo == Vistas.ROTAR || motivo == LENTO ? Vistas.ADELANTE : motivo == Vistas.ANCHO_B ? Vistas.ATRAS : motivo;   // con las luces de emergencia importa quién viene atrás
+            int b = motivo == Vistas.PUERTA || motivo == LENTO ? Vistas.ADELANTE : motivo == Vistas.ANCHO_B ? Vistas.ATRAS : motivo;   // con las luces de emergencia importa quién viene atrás
             if (motivo == LENTO) porLento = true;
             if (pantalla != null) { if (motivo != LENTO || antes >= 0) pantalla.ir(b); return; }
             if (!puedeAbrir(motivo)) return;

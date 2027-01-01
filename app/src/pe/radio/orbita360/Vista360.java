@@ -33,10 +33,10 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     private static final String[] PERMISOS = {"android.permission.CAMERA", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"};
     private final Escena escena;
     private Barra barra;
-    private TextView rec, aviso, mirar, nombre;
+    private TextView rec, aviso, nombre;
+    private Palanca palanca;
     private Ajuste aj;
-    private int modo, boton;
-    private final int[][] cual = new int[2][8];
+    private int boton;
     private boolean entera, visible, presentada, dando, pedidos;
     private Servicio unido;
 
@@ -45,7 +45,6 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         super(a);
         act = a; escena = e; this.casa = casa; this.presenta = presenta;
         aj = new Ajuste(a);
-        modo = aj.si("modo3d") ? 1 : 0;
         FrameLayout r = this;
         GestureDetector g = new GestureDetector(a, new GestureDetector.SimpleOnGestureListener() {
             // tocar el carro vuelve al inicio desde cualquier vista, sin esperar a ver si es un doble toque
@@ -54,13 +53,14 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
             @Override public boolean onDoubleTap(MotionEvent e) { if (visible && !Vistas.completa(vista()) && boton != Vistas.ANCHO_B) { entera = !entera; mostrar(); } return true; }
         });
         setOnTouchListener((v, m) -> { if (Vistas.tresD(vista())) escena.arrastrar(m); g.onTouchEvent(m); return true; });
-        rec = texto(17, 0xFFFFFFFF); aviso = texto(18, 0xFFFFFFFF); mirar = texto(18, 0xFFFFFFFF); nombre = texto(20, 0xFFFFFFFF);
-        fondo(aviso, 0xE0A32B22); fondo(mirar, 0x99101418); fondo(nombre, 0x99101418); fondo(rec, 0x66101418);
-        mirar.setText("⚠  Mira siempre alrededor");
+        rec = texto(17, 0xFFFFFFFF); aviso = texto(18, 0xFFFFFFFF); nombre = texto(20, 0xFFFFFFFF);
+        fondo(aviso, 0xE0A32B22); fondo(nombre, 0x99101418); fondo(rec, 0x66101418);
+        palanca = new Palanca(a);
         r.addView(rec, en(Gravity.TOP | Gravity.START, 16, 16, 0, 0));
         r.addView(aviso, en(Gravity.CENTER, 0, 0, 0, 0));
         r.addView(nombre, en(Gravity.TOP | Gravity.END, 0, 16, 16, 0));
-        r.addView(mirar, en(Gravity.BOTTOM | Gravity.END, 0, 0, 16, 18));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(232), px(56), Gravity.BOTTOM | Gravity.END); lp.setMargins(0, 0, px(16), px(16));
+        r.addView(palanca, lp);
         barra = new Barra(a, this);
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, px(102), Gravity.BOTTOM);
         r.addView(barra, p);
@@ -95,7 +95,6 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         visible = true; this.delCarro = delCarro; desde = SystemClock.uptimeMillis();
         pedir();
         escena.ajustes(aj);
-        mirar.setVisibility(aj.si("aviso_mirar") ? VISIBLE : GONE);
         Servicio.iniciar(act);
         post(conectar);
         quieta();
@@ -111,7 +110,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         imagen();
         escena.calibracion(s.cal);
         // Al abrirla a mano, el carro da una vuelta de presentación
-        if (presenta && !presentada && !delCarro && s.cal != null && aj.si("vuelta_inicio")) { dando = true; escena.ver(Vistas.VUELTA, true); postDelayed(finVuelta, 5000); } else mostrar();
+        if (presenta && !presentada && !delCarro && s.cal != null && aj.si("vuelta_inicio")) { dando = true; escena.ver(Vistas.VUELTA, true, true); postDelayed(finVuelta, 5000); } else mostrar();
         presentada = true;
         s.conectar(Vista360.this);
         post(reloj);
@@ -153,23 +152,23 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     }
 
     // ======================= vistas =======================
-    private int vista() { int[] v = Vistas.DE[modo][boton]; return v[Math.min(cual[modo][boton], v.length - 1)]; }
+    private int vista() { return Vistas.DE[boton]; }
 
     private void mostrar() {
         int v = vista();
         escena.ver(v, entera);
-        barra.estado(modo, boton, cual[modo]);
+        barra.estado(boton);
         nombre.setText(Vistas.nombre(v));
         nombre.animate().cancel(); nombre.setAlpha(1);
         nombre.animate().alpha(0).setStartDelay(1600).setDuration(400);
     }
 
     @Override public void boton(int b) {
-        if (b == boton) cual[modo][b] = (cual[modo][b] + 1) % Vistas.DE[modo][b].length; else { boton = b; entera = false; }
+        if (b == boton && !entera) return;
+        boton = b; entera = false;
         mostrar();
     }
-    @Override public void modo() { modo = 1 - modo; aj.poner("modo3d", modo == 1); if (boton >= Vistas.DE[modo].length) boton = 0; entera = false; mostrar(); }
-    @Override public void escondida(boolean si) { mirar.setTranslationY(si ? 0 : -px(92)); }
+    @Override public void escondida(boolean si) { palanca.setTranslationY(si ? 0 : -px(92)); }
     @Override public void menu() { casa.alMenu(); act.startActivity(new Intent(act, Menu.class)); }
 
     /** Tocar la vista de arriba elige la cámara de ese lado; tocar el carro vuelve al launcher (o a la app de antes, si va instalada sola). */
@@ -189,8 +188,8 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     }
 
     // ======================= lo que avisa el servicio =======================
-    @Override public void carro(Auto a) { escena.auto(a); }
-    @Override public void ir(int b) { if (dando) { dando = false; removeCallbacks(finVuelta); } boton = Math.min(b, Vistas.DE[modo].length - 1); entera = false; mostrar(); }
+    @Override public void carro(Auto a) { escena.auto(a); palanca.poner(a.palanca); }
+    @Override public void ir(int b) { if (dando) { dando = false; removeCallbacks(finVuelta); } boton = Math.min(b, Vistas.DE.length - 1); entera = false; mostrar(); }
     @Override public void calibrada(Calibracion k) { escena.calibracion(k); }
     @Override public void alFondo() { casa.salir(); }
 
@@ -200,12 +199,13 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         Servicio s = Servicio.yo;
         if (s == null) return;
         boolean graba = s.grabador != null && s.grabador.estado == Grabador.Estado.GRABANDO;
-        if (graba) {
-            long t = (System.currentTimeMillis() - s.grabador.desde) / 1000;
-            android.text.SpannableString x = new android.text.SpannableString("●  " + String.format(java.util.Locale.US, "%02d:%02d", t / 60, t % 60) + (s.grabador.protegido() ? "  protegido" : ""));
-            x.setSpan(new android.text.style.ForegroundColorSpan(SystemClock.uptimeMillis() / 1000 % 2 == 0 ? 0xFFFF3B30 : 0x66FF3B30), 0, 1, 0);
-            rec.setText(x);
-        } else rec.setText("○  " + s.textoEstado());
+        // grabando: solo el punto rojo que late. Si no graba, un aviso grande con el motivo (pedido del dueño)
+        boolean pronto = !graba && s.camaraViva && s.contarGrabar() > 0;
+        rec.setText(graba ? "●" : pronto ? "Empieza a grabar en " + (s.contarGrabar() + 999) / 1000 + " s" : "No está grabando\n" + s.textoEstado());
+        rec.setTextColor(!graba ? 0xFFFFFFFF : SystemClock.uptimeMillis() / 1000 % 2 == 0 ? 0xFFFF3B30 : 0x66FF3B30);
+        rec.setTextSize(graba ? 30 : pronto ? 16 : 22);
+        rec.setContentDescription(graba ? "Grabando" : null);
+        rec.getBackground().setAlpha(graba ? 0 : 255); ((GradientDrawable) rec.getBackground()).setColor(graba || pronto ? 0x66101418 : 0xD9A32B22);
         String e = act.checkSelfPermission(PERMISOS[0]) != PackageManager.PERMISSION_GRANTED ? "Falta el permiso de cámara. Actívalo en el engranaje, Ajustes." : !s.camaraViva && s.camaraError != null ? s.camaraError
                 : !escena.conImagen() && SystemClock.uptimeMillis() - desde > 2500 ? "Esperando la imagen de las cámaras" : s.camaraViva && s.cal == null ? "Falta la calibración. Ponla con el engranaje, Calibración." : null;
         aviso.setVisibility(e == null ? View.GONE : View.VISIBLE);

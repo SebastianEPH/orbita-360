@@ -1,25 +1,16 @@
 package pe.radio.orbita360;
 
-/** Las vistas de la cámara 360 y qué botón muestra cada una. Mismos números y mismo orden que la app original. */
+/** Las vistas de la cámara 360 y qué botón muestra cada una. Los números son los de la app original. */
 final class Vistas {
     static final int RONDA_ADELANTE = 0, RONDA_ATRAS = 1, SIN_CURVA_DEL = 13, SIN_CURVA_TRA = 14, CAM_DEL = 28, CAM_TRA = 29, CAM_IZQ = 30, CAM_DER = 31,
             TRES_PLANOS_DEL = 35, TRES_PLANOS_TRA = 36, GIRO_IZQ_DEL = 37, GIRO_DER_DEL = 38, GIRO_IZQ_TRA = 39, GIRO_DER_TRA = 40,
             LLANTAS_DEL = 41, LLANTA_IZQ = 43, LLANTA_DER = 44, ANCHO = 47, ARRIBA_GIRADA = 49, CERCA_DEL = 51, CERCA_TRA = 54, VUELTA = 58, CUATRO = 90;   // CUATRO: las cuatro cámaras a la vez, solo para ver videos
 
-    static final int ADELANTE = 0, ATRAS = 1, IZQUIERDA = 2, DERECHA = 3, ANCHO_B = 4, RADAR = 5, PLANOS = 6, ROTAR = 7;
-
-    /** Por modo (0 = 2D, 1 = 3D) y botón: vistas por las que pasa al volver a tocarlo. */
-    static final int[][][] DE = {
-            {{CAM_DEL, SIN_CURVA_DEL}, {CAM_TRA, SIN_CURVA_TRA}, {CAM_IZQ, LLANTA_IZQ, GIRO_IZQ_DEL, GIRO_IZQ_TRA}, {CAM_DER, LLANTA_DER, GIRO_DER_DEL, GIRO_DER_TRA},
-                    {ANCHO, LLANTAS_DEL}, {CERCA_DEL, CERCA_TRA, ARRIBA_GIRADA}, {TRES_PLANOS_DEL, TRES_PLANOS_TRA}},
-            {{CAM_DEL, RONDA_ADELANTE}, {CAM_TRA, RONDA_ATRAS}, {GIRO_IZQ_DEL, GIRO_IZQ_TRA}, {GIRO_DER_DEL, GIRO_DER_TRA},
-                    {ANCHO, LLANTAS_DEL}, {CERCA_DEL, CERCA_TRA, ARRIBA_GIRADA}, {TRES_PLANOS_DEL, TRES_PLANOS_TRA}, {VUELTA}}};
-
-    static final String[][][] ICONO = {
-            {{"qianshiyuantu", "qianshiquji"}, {"houshiyuantu", "houshiquji"}, {"zuoshiyuantu", "zuoshiquji", "3dhoushizuo", "3dqianshiyou"}, {"youshiyuantu", "youshiquji", "3dhoushiyou", "3dqianshizuo"},
-                    {"xiankuanzhong", "xiankuanzuo"}, {"leidaqian", "leidahou", "leidaquan"}, {"liumeitiqian", "liumeitihou"}},
-            {{"qianshiyuantu", "3dqianshi"}, {"houshiyuantu", "3dhoushi"}, {"3dhoushizuo", "3dqianshiyou"}, {"3dhoushiyou", "3dqianshizuo"},
-                    {"xiankuanzhong", "xiankuanzuo"}, {"leidaqian", "leidahou", "leidaquan"}, {"liumeitiqian", "liumeitihou"}, {"huanshi"}}};
+    /** Los botones de la barra (pedido del dueño: pocos, con nombre, y cada uno hace una sola cosa). */
+    static final int ADELANTE = 0, ATRAS = 1, IZQUIERDA = 2, DERECHA = 3, ANCHO_B = 4, LIBRE = 5;
+    /** No es un botón: se abrió una puerta. */
+    static final int PUERTA = 7;
+    static final int[] DE = {CAM_DEL, CAM_TRA, CAM_IZQ, CAM_DER, ANCHO, VUELTA};
 
     /** Solo se ven a pantalla completa. */
     static boolean completa(int v) { return v == TRES_PLANOS_DEL || v == TRES_PLANOS_TRA || v == ARRIBA_GIRADA || v == VUELTA; }
@@ -49,7 +40,7 @@ final class Vistas {
             case ARRIBA_GIRADA: return "Desde arriba";
             case CERCA_DEL: return "Cerca adelante";
             case CERCA_TRA: return "Cerca atrás";
-            case VUELTA: return "Vuelta al carro";
+            case VUELTA: return "Vista libre: gírala con el dedo";
             default: return "";
         }
     }

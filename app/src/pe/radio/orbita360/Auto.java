@@ -10,6 +10,9 @@ final class Auto {
     static final String ACCION = "com.percherry.roundadas.LOOK_AROUND_360_CAN", ACCION_DATOS = ACCION + "_DataEvent";
 
     volatile String marcha = "D";
+    /** Lo que marca de verdad la palanca (P R N D S), para mostrarlo. Vacío si no se sabe: `marcha` en ese caso trae un valor supuesto. */
+    volatile String palanca = "";
+    private boolean exacta;   // la dice el launcher, leída del carro: los avisos de la radio solo distinguen la reversa
     volatile boolean izquierda, derecha, emergencia;
     /** Conductor, copiloto, trasera izquierda, trasera derecha, maletera. */
     final boolean[] puerta = new boolean[5];
@@ -33,7 +36,9 @@ final class Auto {
             if (v == null || k.equals("power")) continue;
             JSONObject j = new JSONObject(v.toString());
             switch (k.toLowerCase(java.util.Locale.ROOT)) {
-                case "gear_box": marcha = j.optString("mode", marcha).toUpperCase(java.util.Locale.ROOT); sabeMarcha = true; break;
+                case "gear_box": marcha = j.optString("mode", marcha).toUpperCase(java.util.Locale.ROOT); sabeMarcha = true;
+                    if (j.has("palanca")) { exacta = true; palanca = j.optString("palanca"); } else if (!exacta) palanca = marcha;
+                    break;
                 case "light": {
                     boolean i = "on".equalsIgnoreCase(j.optString("turn_left")), d = "on".equalsIgnoreCase(j.optString("turn_right"));
                     if (i && d) break;

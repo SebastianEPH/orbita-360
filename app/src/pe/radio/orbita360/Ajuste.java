@@ -10,10 +10,10 @@ import java.util.Map;
 final class Ajuste {
     private static final Map<String, Object> DE_FABRICA = new HashMap<>();
     static {
-        Object[] d = {"ave_derecha", false, "espejo", true, "forma_camara", 0, "guias_del", true, "guias_tra", true, "guias_invertir", false, "regla", true, "carro", true, "vuelta_inicio", true, "aviso_mirar", true,
+        Object[] d = {"ave_derecha", false, "espejo", true, "forma_camara", 0, "guias_del", true, "guias_tra", true, "guias_invertir", false, "regla", true, "carro", true, "vuelta_inicio", true,
                 "abrir_reversa", true, "abrir_direccional", true, "abrir_puerta", false, "abrir_emergencia", true, "abrir_radar", 0, "abrir_lento", true, "lento_abre", 7, "lento_cierra", 25, "lento_rearma", 30, "abrir_hasta", 0, "cerrar_desde", 0,
                 "espera_reversa", 3, "espera_direccional", 0, "permanencia", 0, "espera_camara", 3,
-                "grabar", true, "espera_grabar", 20, "minutos", 3, "calidad", 8, "golpes", 2, "modo3d", false};
+                "grabar", true, "espera_grabar", 20, "minutos", 3, "calidad", 8, "golpes", 2};
         for (int i = 0; i < d.length; i += 2) DE_FABRICA.put((String) d[i], d[i + 1]);
     }
 

@@ -145,7 +145,11 @@ public final class Escena {
     private volatile Gl.Hecha[][] hecha;
     private volatile Calibracion deCual;
     void auto(Auto a) { auto = a; requestRender(); }
-    void ver(int v, boolean completa) { vista = v; entera = completa; orbita = sube = 0; requestRender(); }
+    void ver(int v, boolean completa) { ver(v, completa, false); }
+    /** `gira`: da vueltas sola (solo la presentación al abrir). Si no, el carro se queda quieto y manda el dedo. */
+    void ver(int v, boolean completa, boolean gira) { vista = v; entera = completa; this.gira = gira; orbita = sube = 0; acerca = 1; requestRender(); }
+    private volatile boolean gira;
+    private float acerca = 1, pinza;
     void ajustes(Ajuste a) {
         aveDerecha = a.si("ave_derecha"); espejo = a.si("espejo"); forma = a.num("forma_camara"); guiasDel = a.si("guias_del"); guiasTra = a.si("guias_tra"); invertir = a.si("guias_invertir"); regla = a.si("regla");
         conCarro = a.si("carro");
@@ -170,7 +174,16 @@ public final class Escena {
 
     /** Con el dedo se gira alrededor del carro en las vistas 3D. */
     void arrastrar(MotionEvent e) {
-        if (e.getActionMasked() == MotionEvent.ACTION_MOVE) { orbita -= (e.getX() - tx) * .3f; sube = Math.max(-.9f, Math.min(1.2f, sube + (e.getY() - ty) * .006f)); requestRender(); }
+        int a = e.getActionMasked();
+        gira = false;
+        if (e.getPointerCount() > 1) {   // dos dedos: acercar y alejar
+            float d = (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1));
+            if (a == MotionEvent.ACTION_MOVE && pinza > 0 && d > 0) { acerca = Math.max(.5f, Math.min(1.3f, acerca * pinza / d)); requestRender(); }
+            pinza = a == MotionEvent.ACTION_POINTER_UP ? 0 : d; tx = Float.NaN;
+            return;
+        }
+        pinza = 0;
+        if (a == MotionEvent.ACTION_MOVE && !Float.isNaN(tx)) { orbita -= (e.getX() - tx) * .32f; sube += (e.getY() - ty) * .25f; requestRender(); }
         tx = e.getX(); ty = e.getY();
     }
 
@@ -303,14 +316,14 @@ public final class Escena {
 
     /** Lo que nadie ve, debajo del carro: se oscurece de a poco desde el borde hacia adentro. */
     private void sombra(Calibracion c, float[] m) {
-        float x = c.ancho / 2, y = c.largo / 2, d = .3f;
+        float x = c.ancho / 2, y = c.largo / 2, d = .07f;
         float[][] e = {{-x, -y}, {x, -y}, {x, y}, {-x, y}};
         int[] a = new int[4], b = new int[4];
         vaciar();
         for (int i = 0; i < 4; i++) { a[i] = pt(e[i][0], e[i][1], 0, 0); b[i] = pt(e[i][0] - Math.copySign(d, e[i][0]), e[i][1] - Math.copySign(d, e[i][1]), 0, 1); }
         for (int i = 0; i < 4; i++) { int n = (i + 1) % 4; cara(a[i], a[n], b[n], b[i]); }
         cara(b[0], b[1], b[2], b[3]);
-        mezclar(); pintar(m, .05f, .055f, .06f, .88f);
+        mezclar(); pintar(m, .05f, .055f, .06f, .96f);
     }
 
     private static Gl.Hecha[][] mallas(Calibracion c) {
@@ -541,17 +554,23 @@ public final class Escena {
             System.arraycopy(ojo, 0, ojo0, 0, 3); System.arraycopy(mira, 0, mira0, 0, 3);
             destino(v); viaje = vistaPuesta < 0 ? 1 : 0; vistaPuesta = v; girando = 0;
         }
-        if (v == Vistas.VUELTA) girando += dt * 24;
+        if (gira) girando += dt * 24;
         if (viaje < 1) viaje = Math.min(1, viaje + dt / .7f);
         float k = 1 - (1 - viaje) * (1 - viaje) * (1 - viaje);
         for (int i = 0; i < 3; i++) { ojo[i] = ojo0[i] + (ojo1[i] - ojo0[i]) * k; mira[i] = mira0[i] + (mira1[i] - mira0[i]) * k; }
-        return v == Vistas.VUELTA || viaje < 1;
+        return gira || viaje < 1;
     }
 
     private void tresD(Calibracion c) {
         double a = Math.toRadians(orbita + girando), cs = Math.cos(a), sn = Math.sin(a);
-        float x = (float) (ojo[0] * cs - ojo[1] * sn), y = (float) (ojo[0] * sn + ojo[1] * cs), z = Math.max(1, ojo[2] * (1 + sube));
+        float x = (float) (ojo[0] * cs - ojo[1] * sn), y = (float) (ojo[0] * sn + ojo[1] * cs), z;
         float mx = (float) (mira[0] * cs - mira[1] * sn), my = (float) (mira[0] * sn + mira[1] * cs);
+        // alrededor del punto que se mira, a la misma distancia: de casi a ras del piso hasta justo encima
+        float dx = x - mx, dy = y - my, dz = ojo[2] - mira[2], pl = (float) Math.hypot(dx, dy), R = (float) Math.hypot(pl, dz);
+        float base = (float) Math.toDegrees(Math.atan2(dz, pl));
+        sube = Math.max(6 - base, Math.min(86 - base, sube));
+        double el = Math.toRadians(base + sube); R *= acerca;
+        x = mx + dx / pl * R * (float) Math.cos(el); y = my + dy / pl * R * (float) Math.cos(el); z = mira[2] + R * (float) Math.sin(el);
         float n = .3f, h = (float) Math.tan(Math.toRadians(25)) * n, w = h * pw / ph;
         if (pw > ph * 1.3f) { h *= .86f; w *= .86f; }
         Matrix.frustumM(P, 0, -w, w, -h, h, n, 50);

@@ -56,6 +56,10 @@ La app original no la usa. El diagnóstico anterior («llegan en columnas») era
 ## Cómo muestra la app original cada cámara (medido corriéndola, 01-01-2027)
 La imagen entera, estirada a lo alto hasta llenar el recuadro de 853×800, sin recortar. Por eso el dueño la ve 4:3. Es el modo de fábrica aquí también (`forma_camara` = 0); en el menú hay 4:3, 16:9 y recortada.
 
+## Pantalla: decisiones del dueño
+- Abajo a la derecha, la palanca (`Palanca`, P R N D S). **No volver a poner el mensaje «Mira siempre alrededor»**: le estorba.
+- Vistas 3D: nunca giran solas; manda el dedo (un dedo gira y sube, dos acercan). Solo la presentación al abrir da una vuelta, y se corta al tocar.
+
 ## Informe para revisar (pedido del dueño: con un botón, nunca solo)
 `Informe`: carpeta `OrbitaInforme/<fecha>` en la raíz del primer USB donde se pueda escribir. Foto de las cámaras tal como llegan, una por cámara, una por vista, `frame_0`, registros, ajustes, calibración propia y la de la app original
 (`/sdcard/3603D`), datos de la cámara y de la radio. En el launcher, `Camara360.informe` abre la cámara y saca las fotos de las vistas. Es lo primero que hay que pedir si algo se ve mal.
