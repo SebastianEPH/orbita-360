@@ -35,6 +35,21 @@ public final class Registro {
         anotar("======== " + Act.currentVersion(c) + " · " + Build.MANUFACTURER + " " + Build.MODEL + " · " + Build.HARDWARE + " · API " + Build.VERSION.SDK_INT);
         Vigia.iniciar(ctx);
         h.post(Registro::camaras);
+        alUsb();
+    }
+
+    /** Lo que pasó sin USB puesto también sirve: al ponerlo, se copia lo guardado en la radio a la carpeta «de_la_radio». */
+    public static void alUsb() {
+        if (h == null) return;
+        h.post(() -> {
+            File[] d = ctx.getExternalFilesDirs(null);
+            for (int i = 1; i < d.length; i++) if (d[i] != null && Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(d[i]))) for (String n : new String[]{"registro.txt", "registro_anterior.txt", "obd.txt", "obd_anterior.txt"}) {
+                File a = new File(d[0], n), b = new File(d[i], "de_la_radio/" + n);
+                if (!a.exists() || a.equals(b)) continue;
+                b.getParentFile().mkdirs();
+                try (java.io.FileInputStream x = new java.io.FileInputStream(a); FileOutputStream y = new FileOutputStream(b)) { byte[] q = new byte[65536]; for (int k; (k = x.read(q)) > 0; ) y.write(q, 0, k); } catch (Exception e) { }
+            }
+        });
     }
 
     private static String linea(String s) { return new SimpleDateFormat("dd/MM HH:mm:ss.SSS", Locale.US).format(new Date()) + "  +" + (SystemClock.elapsedRealtime() - NACIO) + " ms  " + s + "\n"; }
