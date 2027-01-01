@@ -36,6 +36,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     private TextView rec, aviso, nombre;
     private Palanca palanca;
     private TextView guardar;
+    private View pie;
     private Flechas flechas;
     private Ajuste aj;
     private int boton;
@@ -189,7 +190,14 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         boton = b; entera = false;
         mostrar();
     }
-    @Override public void escondida(boolean si) { palanca.setTranslationY(si ? 0 : -px(92)); }
+    @Override public void escondida(boolean si) { palanca.setTranslationY(si ? 0 : -px(92)); if (pie != null) pie.setTranslationY(si ? 0 : -px(92)); }
+    /** Algo propio de quien la aloja, abajo a la izquierda: desde ahí se abre la barra, en lugar del botón redondo. */
+    public void pie(View v, int ancho, int alto) {
+        pie = v; barra.sinCirculo = true;
+        LayoutParams l = new LayoutParams(ancho, alto, Gravity.BOTTOM | Gravity.START); l.setMargins(px(16), 0, 0, px(16));
+        addView(v, l);
+    }
+    public void alternarBarra() { barra.abrir(!barra.abierta()); }
     @Override public void menu() { casa.alMenu(); act.startActivity(new Intent(act, Menu.class)); }
 
     /** Tocar la vista de arriba elige la cámara de ese lado; tocar el carro vuelve al launcher (o a la app de antes, si va instalada sola). */

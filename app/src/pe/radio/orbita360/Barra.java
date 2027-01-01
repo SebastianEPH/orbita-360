@@ -31,9 +31,12 @@ final class Barra extends View {
     private boolean abierta;
     private final Runnable esconder = () -> abrir(false), irse = () -> animate().alpha(0).setDuration(300).withEndAction(() -> { if (!abierta) asomado = false; }).start();
     private boolean asomado;
+    /** El launcher pone su propio ícono para abrirla: el botón redondo no sale. */
+    boolean sinCirculo;
+    boolean abierta() { return abierta; }
     /** Muestra el botón redondo 3 segundos. Con la barra abierta no hace nada. */
     void asomar() {
-        if (abierta) return;
+        if (abierta || sinCirculo) return;
         removeCallbacks(irse); animate().cancel(); setAlpha(1);
         asomado = true; invalidate(); postDelayed(irse, 3000);
     }
