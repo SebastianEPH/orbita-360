@@ -35,6 +35,23 @@ public final class ReglasPrueba {
         carro("N", true, 0); es("N con freno de mano: terminó", false, 0);
         carro("N", false, 0); es("suelta el freno de mano: sigue el inicio", false, 0);
 
+        nuevo("En neutro no cambia nada");
+        carro("N", false, 0); es("de P a N", false, 0);
+        carro("N", false, 4); es("rueda despacio en N: no se abre", false, 0);
+        carro("D", false, 4); es("D a 4: se abre por despacio", true, AD);
+        carro("N", false, 0); es("de D a N: sigue igual", true, AD);
+        carro("N", true, 0); es("freno de mano en N, sin maniobra: sigue igual", true, AD);
+        carro("D", false, 26); es("D a 26: se va", false, 0);
+        carro("N", false, 10); es("de D a N, cerrada: sigue cerrada", false, 0);
+        carro("R", false, 0); es("de N a R", true, AT);
+        carro("N", false, 0); es("de R a N: sigue atrás", true, AT);
+        carro("D", false, 3); es("de N a D", true, AD);
+        carro("R", true, 0); es("R con el freno de mano puesto", true, AT);
+        carro("N", true, 0); es("a N con el freno ya puesto: sigue atrás", true, AT);
+        carro("D", true, 0); es("a D", true, AD);
+        carro("N", true, 0); es("a N con el freno ya puesto: sigue adelante", true, AD);
+        carro("P", true, 0); es("a P: terminó", false, 0);
+
         nuevo("Termina en P, o poniendo primero el freno");
         carro("R", false, 3); carro("R", true, 0); es("freno de mano todavía en R", true, AT);
         carro("P", true, 0); es("pasa a P: terminó", false, 0);
@@ -62,7 +79,7 @@ public final class ReglasPrueba {
         carro("D", false, 4); es("en D a 4: tampoco", false, 0);
         carro("D", false, 29); carro("D", false, 4); es("subió a 29 y bajó: tampoco", false, 0);
         carro("R", false, 0); es("nueva reversa: vuelve", true, AT);
-        carro("N", true, 0); es("termina", false, 0);
+        carro("P", true, 0); es("termina", false, 0);
         carro("D", false, 31); carro("D", false, 4); es("pasó de 30 y bajó: vuelve por despacio", true, AD);
 
         nuevo("Sin adaptador OBD2: la radio solo avisa la reversa");

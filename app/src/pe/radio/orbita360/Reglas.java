@@ -15,9 +15,12 @@ package pe.radio.orbita360;
  *   8. NADA                                                   → se cierra; se queda el inicio
  *
  * LA MANIOBRA (salir de la cochera, estacionarse): empieza con la primera reversa y aguanta todos los cambios de palanca que hagan falta. Termina cuando:
- *   - la palanca está en N o P y el freno de mano está puesto, o
+ *   - la palanca está en P y el freno de mano está puesto, o
+ *   - estando ya en N, la persona pone el freno de mano, o
  *   - se llega a `maniobraHasta` km/h (ya salió): la maniobra solo vale por debajo, o
  *   - la persona quita la cámara, o se apaga el carro.
+ *
+ * NEUTRO NO CAMBIA NADA (pedido del dueño): pasar a N ni abre, ni cierra, ni cambia la vista, aunque el freno de mano ya esté puesto.
  */
 final class Reglas {
     enum Regla {
@@ -73,6 +76,8 @@ final class Reglas {
 
     Numeros n = new Numeros();
     private boolean maniobra, despacio, quitada;
+    /** En la mirada anterior estaba en N con el freno de mano suelto. */
+    private boolean neutroSuelto;
     private Regla callada;
     /** La velocidad más alta de la maniobra, sin contar la que la terminó: sirve para elegir `maniobraHasta`. */
     float maxima;
@@ -83,7 +88,8 @@ final class Reglas {
     String porque() { return ultima.porque; }
 
     Decision mirar(Carro c) {
-        boolean sabe = !c.marcha.isEmpty(), r = "R".equals(c.marcha), quieto = "N".equals(c.marcha) || "P".equals(c.marcha), avanza = "D".equals(c.marcha) || "S".equals(c.marcha);
+        boolean sabe = !c.marcha.isEmpty(), r = "R".equals(c.marcha), freno = Boolean.TRUE.equals(c.frenoMano), quieto = freno && ("P".equals(c.marcha) || "N".equals(c.marcha) && neutroSuelto), avanza = "D".equals(c.marcha) || "S".equals(c.marcha);
+        neutroSuelto = "N".equals(c.marcha) && Boolean.FALSE.equals(c.frenoMano);
         String fin = null;
 
         // ---- la maniobra ----
@@ -91,7 +97,7 @@ final class Reglas {
         if (r && n.reversa && callada != Regla.REVERSA) { maniobra = true; despacio = false; maxima = Math.max(maxima, c.velocidad); }
         else if (maniobra && !r) {
             if (!sabe) fin = "Terminó la reversa";
-            else if (quieto && Boolean.TRUE.equals(c.frenoMano)) fin = "Terminó la maniobra: palanca en " + c.marcha + " y freno de mano puesto";
+            else if (quieto) fin = "Terminó la maniobra: palanca en " + c.marcha + " y freno de mano puesto";
             else if ("P".equals(c.marcha) && c.frenoMano == null) fin = "Terminó la maniobra: palanca en P";
             else if (c.sabeVelocidad && c.velocidad >= n.maniobraHasta) fin = "Terminó la maniobra: llegó a " + n.maniobraHasta + " km/h";
             if (fin != null) maniobra = false; else maxima = Math.max(maxima, c.velocidad);
@@ -109,7 +115,7 @@ final class Reglas {
         else if (c.emergencia && n.emergencia) poner(d, Regla.EMERGENCIA, Vistas.ATRAS, "Luces de emergencia");   // importa quién viene atrás
         else if (n.cercaCm > 0 && c.velocidad <= 20 && c.cerca * 100 <= n.cercaCm) poner(d, Regla.CERCA, Vistas.LIBRE, "Hay algo a " + Math.round(c.cerca * 100) + " cm");
         else if (n.puerta && c.puerta) poner(d, Regla.PUERTA, Vistas.ADELANTE, "Puerta abierta");
-        else if (maniobra) poner(d, Regla.MANIOBRA, avanza ? Vistas.ADELANTE : MISMA, avanza ? "En maniobra, avanzando a menos de " + n.maniobraHasta + " km/h" : "En maniobra: palanca en " + c.marcha + (Boolean.FALSE.equals(c.frenoMano) ? ", falta el freno de mano para terminar" : ", espera"));
+        else if (maniobra) poner(d, Regla.MANIOBRA, avanza ? Vistas.ADELANTE : MISMA, avanza ? "En maniobra, avanzando a menos de " + n.maniobraHasta + " km/h" : "En maniobra: palanca en " + c.marcha + (Boolean.FALSE.equals(c.frenoMano) ? ", falta el freno de mano para terminar" : ", sigue igual"));
         else if (despacio && !quitada) poner(d, Regla.DESPACIO, Vistas.ADELANTE, "Va despacio: se queda hasta pasar de " + n.despacioCierra + " km/h");
         else poner(d, Regla.NADA, MISMA, fin != null ? fin : ultima.regla == Regla.NADA ? ultima.porque : quitada && avanza ? "La quitaste: no vuelve sola hasta pasar de " + n.despacioRearma + " km/h" : "Nada pide la cámara");
 

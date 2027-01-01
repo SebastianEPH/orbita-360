@@ -65,7 +65,8 @@ La imagen entera, estirada a lo alto hasta llenar el recuadro de 853×800, sin r
 ## Reglas: cuándo se abre y se cierra la cámara
 **Todo está en `Reglas.java`** (pedido del dueño: en un solo lugar, para poder verlo). Sin Android; `Servicio.decidir` solo obedece. No repartir condiciones por otros archivos. Al cambiar una regla: actualizar el comentario de arriba del archivo,
 agregar el caso a `pruebas/ReglasPrueba.java` y correr `pruebas/reglas.sh`. En la vista previa del launcher (lite.html → «Reglas») se ve cuál manda y por qué.
-- **Maniobra** (salir de la cochera): empieza con la primera R y aguanta N, D, R las veces que haga falta. Termina en N o P **con el freno de mano puesto**, o al pasar de 15 km/h.
+- **Maniobra** (salir de la cochera): empieza con la primera R y aguanta N, D, R las veces que haga falta. Termina en P **con el freno de mano puesto**, al poner el freno de mano estando ya en N, o al pasar de 15 km/h.
+- **Neutro no cambia nada** (pedido del dueño): pasar a N no abre, ni cierra, ni cambia la vista, aunque el freno de mano ya esté puesto (antes eso la cerraba al ir de R a D).
 
 ## Informe para revisar (pedido del dueño: con un botón, nunca solo)
 `Informe`: carpeta `OrbitaInforme/<fecha>` en la raíz del primer USB donde se pueda escribir. Foto de las cámaras tal como llegan, una por cámara, una por vista, `frame_0`, registros, ajustes, calibración propia y la de la app original
