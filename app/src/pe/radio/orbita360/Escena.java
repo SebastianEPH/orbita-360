@@ -31,10 +31,6 @@ public final class Escena {
             + "void main(){t=vec3((st*vec4(q.x,1.-q.y,0.,1.)).xy,q.z);gl_Position=m*vec4(p,1.);}";
     private static final String FC = "#version 100\n#extension GL_OES_EGL_image_external : require\nprecision mediump float;varying highp vec3 t;uniform samplerExternalOES s;uniform vec4 g;"
             + "void main(){gl_FragColor=vec4(texture2D(s,t.xy).rgb*g.rgb*mix(1.,t.z,g.a),t.z);}";
-    /** Cámaras una al lado de otra: el lugar que se busca en la imagen apilada se traduce a su columna. */
-    private static final String VK = "#version 100\nprecision highp float;attribute vec3 p;attribute vec3 q;uniform mat4 m;varying vec3 t;void main(){t=q;gl_Position=m*vec4(p,1.);}";
-    private static final String FK = "#version 100\n#extension GL_OES_EGL_image_external : require\nprecision highp float;varying vec3 t;uniform samplerExternalOES s;uniform vec4 g;uniform mat4 st;"
-            + "void main(){float k=min(floor(t.y*4.),3.),x=(k+clamp(t.x,.004,.996))*.25,y=clamp(t.y*4.-k,.001,.999);gl_FragColor=vec4(texture2D(s,(st*vec4(x,1.-y,0.,1.)).xy).rgb*g.rgb*mix(1.,t.z,g.a),t.z);}";
     private static final String VL = "#version 100\nprecision highp float;attribute vec3 p;attribute vec3 q;uniform mat4 m;varying float a;void main(){a=q.z;gl_Position=m*vec4(p,1.);}";
     private static final String FL = "#version 100\nprecision mediump float;varying float a;uniform vec4 c;void main(){gl_FragColor=vec4(c.rgb,c.a*a);}";
     /** Del carro (x adelante, y arriba, z derecha) al mundo (x derecha, y adelante, z arriba). */
@@ -61,12 +57,18 @@ public final class Escena {
     private final float[][] stVideo = new float[4][16];
     private volatile boolean hayCuadro;
     private volatile long ultimo;
-    private final float[] st = new float[16];
+    /**
+     * Cómo leer la imagen de la cámara: tal cual está en la memoria, la primera fila arriba. NO usar SurfaceTexture.getTransformMatrix: trae el giro del sensor, que en esta radio es de 90°,
+     * y las cuatro cámaras salían acostadas, estiradas y en orden inverso (pasó en el carro). La app original tampoco lo usa.
+     */
+    private final float[] st = {1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1};
+    private boolean giroAnotado;
+    static volatile String giro = "";
 
     // ---- dibujo ----
     private final Lienzo lienzo;
     private final Coche carro;
-    private int progC, progK, progL, ancho = 1, alto = 1;
+    private int progC, progL, ancho = 1, alto = 1;
     private float aparece = 1;   // 0 = solo el carro sobre negro, 1 = las cámaras del todo
     private Gl.Malla[] tazon, centro, piso, solo;
     private final float[] P = new float[16], V = new float[16], PV = new float[16];
@@ -87,7 +89,7 @@ public final class Escena {
     int getHeight() { return alto; }
 
     // ======================= órdenes =======================
-    void camara(SurfaceTexture t) { miradas = 0; queueEvent(() -> { if (tex != t) { soltar(); tex = t; } ultimo = 0; vieja = hayCuadro = true; requestRender(); }); }
+    void camara(SurfaceTexture t) { queueEvent(() -> { if (tex != t) { soltar(); tex = t; } ultimo = 0; vieja = hayCuadro = true; requestRender(); }); }
     private boolean vieja;   // el cuadro que quedó guardado de la vez anterior: se saca para dar paso a los nuevos, pero no se muestra
     /** Para reproducir: crea `n` entradas de video (4 o 1) y las entrega ya listas. Sin guías, que son del momento de manejar. */
     void videos(int n, java.util.function.Consumer<android.view.Surface[]> listas) {
@@ -111,42 +113,6 @@ public final class Escena {
         requestRender();
     }
     private volatile Runnable alDibujar;
-
-    // ---- cómo vienen acomodadas las cámaras ----
-    private Orden.Juez juez;
-    private long miro;
-    private int miradas, fboMira, texMira;
-    private static final int MW = 160, MH = 360;
-    private final ByteBuffer copiaMira = ByteBuffer.allocateDirect(MW * MH * 4);
-
-    /** Al abrir se saca una copia chica de la imagen tal como llega y se mira si son filas o columnas. Al estar seguro se deja: copiarla frena la tarjeta gráfica. */
-    private void mirarOrden(long t) {
-        if (juez == null || ultimo == 0 || miradas >= 8 && juez.seguro() || t - miro < (miradas < 8 ? 250 : 5000)) return;
-        miro = t; miradas++;
-        int[] n = new int[1];
-        if (fboMira == 0) {
-            GLES30.glGenTextures(1, n, 0); texMira = n[0];
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE0); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texMira);
-            GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, MW, MH, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null);
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST);
-            GLES30.glGenFramebuffers(1, n, 0); fboMira = n[0];
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboMira);
-            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, texMira, 0);
-        }
-        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboMira);
-        GLES30.glViewport(0, 0, MW, MH);
-        GLES30.glDisable(GLES30.GL_SCISSOR_TEST); GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST);
-        rect(-1, -1, 1, 1, 0, 0, 1, 1, 1);
-        float ap = aparece; aparece = 1; Orden.Juez z = juez; juez = null;   // sin traducir: como llega
-        usarCamara(0, NADA, 1, 0); enviar();
-        aparece = ap; juez = z;
-        copiaMira.clear();
-        GLES30.glReadPixels(0, 0, MW, MH, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, copiaMira);
-        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
-        byte[] g = new byte[MW * MH];
-        for (int i = 0; i < g.length; i++) g[i] = (byte) (((copiaMira.get(i * 4) & 255) * 30 + (copiaMira.get(i * 4 + 1) & 255) * 59 + (copiaMira.get(i * 4 + 2) & 255) * 11) / 100);
-        juez.opina(Orden.mirar(g, MW, MH));
-    }
 
     private void recibirVideos(long t) {
         boolean todos = true;
@@ -181,7 +147,7 @@ public final class Escena {
     void auto(Auto a) { auto = a; requestRender(); }
     void ver(int v, boolean completa) { vista = v; entera = completa; orbita = sube = 0; requestRender(); }
     void ajustes(Ajuste a) {
-        aveDerecha = a.si("ave_derecha"); if (juez == null) juez = new Orden.Juez(a, "orden_pantalla"); espejo = a.si("espejo"); completa = a.si("completa"); forma = a.num("forma"); guiasDel = a.si("guias_del"); guiasTra = a.si("guias_tra"); invertir = a.si("guias_invertir"); regla = a.si("regla");
+        aveDerecha = a.si("ave_derecha"); espejo = a.si("espejo"); forma = a.num("forma_camara"); guiasDel = a.si("guias_del"); guiasTra = a.si("guias_tra"); invertir = a.si("guias_invertir"); regla = a.si("regla");
         conCarro = a.si("carro");
         requestRender();
     }
@@ -212,13 +178,13 @@ public final class Escena {
     /** El contexto de dibujo es nuevo: se sube todo otra vez. */
     public void nuevoContexto() {
         Gl.nuevoContexto();
-        progC = Gl.programa(VC, FC); progK = Gl.programa(VK, FK); progL = Gl.programa(VL, FL);
+        progC = Gl.programa(VC, FC); progL = Gl.programa(VL, FL);
         carro.nuevoContexto();
         int[] n = new int[1];
         GLES30.glGenTextures(1, n, 0); texId = n[0];
         if (unida) { amarrada = true; unida = false; tex = null; }
         puesta = null; tazon = centro = piso = solo = null;
-        Arrays.fill(rueda, null); fboMira = 0;
+        Arrays.fill(rueda, null);
         preparar();
     }
 
@@ -273,12 +239,16 @@ public final class Escena {
             if (hayCuadro) {
                 hayCuadro = false;
                 tex.updateTexImage();
-                tex.getTransformMatrix(st);
+                if (!giroAnotado && !vieja) {
+                    giroAnotado = true;
+                    float[] g = new float[16]; tex.getTransformMatrix(g);
+                    giro = String.format(java.util.Locale.US, "%.2f %.2f / %.2f %.2f / %.2f %.2f", g[0], g[1], g[4], g[5], g[12], g[13]);
+                    Registro.anotar("giro que Android pide para la imagen (no se aplica): " + giro);
+                }
                 if (!vieja && tex.getTimestamp() != 0) ultimo = t;
                 vieja = false;
             }
         } catch (RuntimeException e) { if (!unida) { amarrada = true; tex = null; } Registro.falla("imagen de la cámara", e); }
-        mirarOrden(t);
         Foto f = pedida;
         if (f != null && ultimo != 0) { pedida = null; f.lista(copiar()); }
     }
@@ -445,7 +415,7 @@ public final class Escena {
     private void usarCamara(int k, float[] m, float luz, float negro) {
         int id = video == null ? texId : texVideo[video.length == 4 ? k : 0];
         float[] st = video == null ? this.st : video.length == 4 ? stCam[k] : stVideo[0];
-        int pr = video == null && juez != null && juez.vale() == Orden.COLUMNAS ? progK : progC;
+        int pr = progC;
         GLES30.glUseProgram(pr);
         int lugar = video == null ? 0 : 2 + k;   // cada video en su propio lugar: turnarse uno solo mostraba siempre la misma cámara
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + lugar);
@@ -586,8 +556,7 @@ public final class Escena {
     private float[] f3 = new float[3], r3 = new float[3], u3 = new float[3];
     private float tanH, tanV, recX0, recY0, recX1, recY1;
     private boolean alReves;
-    private volatile boolean completa = true;
-    private volatile int forma;   // 0 como llega (16:9), 1 en 4:3, 2 en 3:4
+    private volatile int forma;   // 0 llena el recuadro (así la muestra la app de fábrica: la imagen entera, estirada a lo alto), 1 en 4:3, 2 en 16:9, 3 recortada a los lados
     private int modoMapa;   // 1 foto directa, 2 sin curva
 
     /** La foto de la cámara como llega. La de atrás va como en un espejo. */
@@ -600,14 +569,11 @@ public final class Escena {
         float asp = (float) pw / ph, w = recX1 - recX0, h = recY1 - recY0;
         // sin aplastar: se recorta lo que no entra, repartiendo la diferencia entre recortar y estirar un poco
         float quiero = h * asp * (lado ? 1.12f : 1.28f);
-        if (forma > 0) {   // entera y con esa forma; lo que sobra del recuadro queda negro
-            float f = forma == 1 ? 4 / 3f : 3 / 4f, mx = (recX0 + recX1) / 2, my = (recY0 + recY1) / 2;
+        if (forma == 1 || forma == 2) {   // entera y con esa forma; lo que sobra del recuadro queda negro
+            float f = forma == 1 ? 4 / 3f : 16 / 9f, mx = (recX0 + recX1) / 2, my = (recY0 + recY1) / 2;
             if (asp > f) ex = f / asp; else e = asp / f;
             recX0 = mx - w / 2 / ex; recX1 = mx + w / 2 / ex; recY0 = my - h / 2 / e; recY1 = my + h / 2 / e;
-        } else if (completa) {   // entra todo el ancho; lo que sobra del recuadro queda negro, arriba y abajo
-            e = Math.min(1, h / w * asp * 1.15f);
-            float m = (recY0 + recY1) / 2; recY0 = m - h / 2 / e; recY1 = m + h / 2 / e;
-        } else if (quiero < w) { float x = c == null ? Calibracion.W / 2f : c.centro[k][0]; x = Math.max(recX0 + quiero / 2, Math.min(recX1 - quiero / 2, x)); recX0 = x - quiero / 2; recX1 = x + quiero / 2; }
+        } else if (forma == 3 && quiero < w) { float x = c == null ? Calibracion.W / 2f : c.centro[k][0]; x = Math.max(recX0 + quiero / 2, Math.min(recX1 - quiero / 2, x)); recX0 = x - quiero / 2; recX1 = x + quiero / 2; }
         float x0 = Math.max(24, recX0), x1 = Math.min(Calibracion.W - 24, recX1);
         rect(-ex, e, ex, -e, Calibracion.s(alReves ? x1 : x0), Calibracion.t(k, Math.max(6, recY0)), Calibracion.s(alReves ? x0 : x1), Calibracion.t(k, Math.min(Calibracion.H - 6, recY1)), 1);
         GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST);

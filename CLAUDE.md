@@ -46,34 +46,23 @@ La original (`com.ivicar.avm`) toma la cámara al arrancar y la reclama a los 3 
 (`extra_sleep_wake_reason` = 2): la cierra **sin reclamarla** hasta el próximo encendido. Solo hace caso si en ese momento la tiene abierta; por eso, si nos la quita, se espera 1 a 3 s antes de pedírsela otra vez.
 Probado en el emulador con una app que la imita; falta en la radio. Para volver a la original: quitarle a Órbita el permiso de cámara y reiniciar.
 
-## Cámaras en filas o en columnas
-En el carro (01-01-2027) la imagen de 1280×2880 no llegó como en `frame_0` (cuatro filas de 1280×720) sino en **cuatro columnas** de 320×2880, cada cámara estirada a lo alto. **No se sabe por qué**: la original pide
-lo mismo y ya se estaban pidiendo las dos salidas (pantalla y procesador). El modo lo eligen `persist.vendor.sensor.front.channel` (4) y `.mode` (`720p_25fps`), que una app normal no puede escribir; se anotan en registro.txt.
-- `Orden` mira la imagen y decide solo; se guarda aparte para la pantalla (`orden_pantalla`) y para el video (`orden_video`). A mano: Menú → Radio → «Cómo llegan las cámaras».
-- En columnas cada cámara trae 320 puntos de ancho: se acomoda, pero con menos detalle. Lo ideal es lograr que llegue en filas.
-- El orden de las columnas (trasera, izquierda, derecha, delantera) es una suposición. Se confirma con `muestra_camaras.jpg`, la imagen tal como llega, una por encendido, junto a los videos.
-- Para probar: crear `…/files/vista/columnas` en el emulador y reiniciar la app.
+## La imagen NO se gira (error grave que ya pasó)
+En el carro (01-01-2027) las cámaras salían acostadas, estiradas, con adelante por atrás e izquierda por derecha, y la calibración no calzaba. Causa: `SurfaceTexture.getTransformMatrix` trae el giro del sensor que declara
+Android (90° en esta radio) y se estaba aplicando. La imagen en la memoria ya viene bien: 1280×2880, cuatro filas. **No aplicar nunca esa matriz a la cámara** (`Escena.st` es fija); en los videos sí, ahí solo trae el recorte.
+La app original no la usa. El diagnóstico anterior («llegan en columnas») era falso y se quitó.
+- **Cómo probarlo sin el carro**: la foto de la vista previa no pasa por Camera2 y no muestra este error. Hay que usar la cámara del emulador, que también declara 90°: `../config-360-rav4/emulador/preparar.sh` corre la app original
+  (`emulator-5580`, cámara `1` con una imagen); instalando ahí `Orbita360.apk` se comparan las dos.
 
-## Por confirmar en la radio: ¿la cámara es 16:9 o 4:3?
-**Lo que dice el dueño** (31-12-2026): en la app original, con la cámara izquierda o derecha en vivo y todo el zoom quitado, y también en lo grabado, la imagen **no** se ve 16:9 sino casi cuadrada (4:3 o 3:4). Cree que la imagen real de la cámara es así.
+## Cómo muestra la app original cada cámara (medido corriéndola, 01-01-2027)
+La imagen entera, estirada a lo alto hasta llenar el recuadro de 853×800, sin recortar. Por eso el dueño la ve 4:3. Es el modo de fábrica aquí también (`forma_camara` = 0); en el menú hay 4:3, 16:9 y recortada.
 
-**Lo que se sabe:**
-- El 1280×720 por cámara sale de `frame_0`, el archivo que exporta la radio: 5.529.600 bytes = NV21 de 1280×2880 con las cuatro apiladas. La app original pide ese mismo tamaño (`WIDTH × HEIGHT*4`).
-- ¿Será una 4:3 estirada a lo ancho? Se reajustó la calibración suponiendo distintas proporciones, con los 32 puntos de `nuevofinish360` y todas las tablas de lente de 720p: sin estirar, error de 2,02 px; 4:3 estirada a 16:9, 4,15 px;
-  dejándola libre sale 1,03 (casi sin estirar). Es decir, en ese archivo **no parece estirada**.
-- No se sabe: qué forma tiene el sensor, si la radio recorta arriba y abajo antes de entregar la imagen, ni cómo la acomoda la app original al mostrarla (su recuadro es casi cuadrado: puede recortar o estirar).
+## Informe para revisar (pedido del dueño: con un botón, nunca solo)
+`Informe`: carpeta `OrbitaInforme/<fecha>` en la raíz del primer USB donde se pueda escribir. Foto de las cámaras tal como llegan, una por cámara, una por vista, `frame_0`, registros, ajustes, calibración propia y la de la app original
+(`/sdcard/3603D`), datos de la cámara y de la radio. En el launcher, `Camara360.informe` abre la cámara y saca las fotos de las vistas. Es lo primero que hay que pedir si algo se ve mal.
 
-- **Dato de la radio (01-01-2027, registro.txt)**: la cámara `1` dice tener un sensor de 1280×2880, o sea 4 × 1280×720. También ofrece 1280×960, 1600×1200 y otros, pero es la misma lista genérica de la cámara `0`:
-  no prueba que exista una imagen más alta por cámara. Sigue faltando comparar con una foto de la app original.
-
-- **El controlador de la cámara en el firmware** (`libsensor_tp2815.so`, `libsensor_tp9950_front.so`) solo tiene modos 720p y 1080p (más PAL y NTSC): lo que llega es 16:9, no hay un modo 3:4 que pedir. Si el sensor fuera más alto, la cámara ya lo aplasta antes.
-- **Menú → Cada cámara → «Forma de la imagen»** (`forma`: 16:9, 4:3, 3:4): solo cambia cómo se muestra cada cámara, con sus guías. No toca la calibración, la vista de arriba ni los videos.
-
-**Cómo confirmarlo en la radio:**
-1. Foto o captura de la app original, cámara izquierda con todo el zoom quitado, y un video grabado por ella (`ivicar/video/…/*.ts`). Comparar con `frame_0` qué se ve de más arriba y abajo.
-2. Anotar los tamaños que ofrece la cámara `1` (`SCALER_STREAM_CONFIGURATION_MAP`, `SENSOR_INFO_ACTIVE_ARRAY_SIZE`), por si hay uno más alto que 720 por cámara.
-
-**Si resulta 4:3**: cambiar `Calibracion.W/H`, el tamaño que se pide en `Servicio.nuevaImagen`, el grabador y `Escena.cruda`, y **volver a calibrar**. Hasta entonces se deja como está.
+## 16:9 o 4:3
+Lo que entrega la radio es 1280×720 por cámara (`frame_0`; el controlador `libsensor_tp2815.so` solo tiene modos 720p y 1080p) y la calibración de los 32 puntos calza sin estirar (2,02 px; 4:3 estirada, 4,15). El 4:3 que ve el dueño es la
+forma en que la app original la dibuja (ver arriba), no otra imagen.
 
 ## Falta
 - Probar en la radio: que abra la cámara, el codificador a 1280×2880, la fluidez, y que lleguen los avisos de reversa, timón y sensores. **La original tiene la cámara tomada desde que arranca**: habrá que desactivarla, y no pueden estar las dos.

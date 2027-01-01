@@ -74,17 +74,17 @@ public final class Menu extends Activity {
     }
 
     private void tarjetas(LinearLayout v) {
-        String[][] t = {{"Grabaciones", "video"}, {"Calibración", "pieza"}, {"Vistas", "ojo"}, {"Ajustes", "engranaje"}, {"Actualizar", "bajar"}, {"Versión", "capas"}};
+        String[][] t = {{"Grabaciones", "video"}, {"Calibración", "pieza"}, {"Vistas", "ojo"}, {"Ajustes", "engranaje"}, {"Actualizar", "bajar"}, {"Guardar informe", "informe"}, {"Versión", "capas"}};
         LinearLayout g = new LinearLayout(this); g.setOrientation(LinearLayout.VERTICAL); g.setGravity(Gravity.CENTER); g.setPadding(px(40), px(20), px(40), px(30));
         for (int f = 0; f < 2; f++) {
             LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER);
-            for (int i = 0; i < 3; i++) {
-                String[] k = t[f * 3 + i];
+            for (int i = 0; i < 4 && f * 4 + i < t.length; i++) {
+                String[] k = t[f * 4 + i];
                 LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER); c.setBackground(caja(CAJA, 0xFF4B545B, 14));
                 c.addView(new Dibujo(k[1]), px(104), px(104));
                 TextView n = texto(k[0], 22, TEXTO); n.setGravity(Gravity.CENTER); n.setPadding(0, px(8), 0, 0); c.addView(n);
-                c.setOnClickListener(x -> { if (k[0].equals("Grabaciones")) startActivity(new Intent(this, Grabaciones.class)); else if (k[0].equals("Actualizar")) new Act(this).check(); else abrir(k[0]); });
-                LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, px(216), 1); l.setMargins(px(26), px(26), px(26), px(26));
+                c.setOnClickListener(x -> { if (k[0].equals("Grabaciones")) startActivity(new Intent(this, Grabaciones.class)); else if (k[0].equals("Actualizar")) new Act(this).check(); else if (k[0].equals("Guardar informe")) informe(); else abrir(k[0]); });
+                LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(px(250), px(216)); l.setMargins(px(16), px(20), px(16), px(20));
                 r.addView(c, l);
             }
             g.addView(r, -1, -2);
@@ -131,6 +131,13 @@ public final class Menu extends Activity {
     private void accion(String t, String d, Runnable r) { fila(t, d, texto("›", 30, TENUE)).setOnClickListener(v -> r.run()); }
     private void decir(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
 
+    /** Fotos, registros y ajustes en una carpeta del USB, para revisarlos en la computadora. */
+    private void informe() {
+        if (Informe.lanzador != null) { finish(); Informe.lanzador.run(); return; }
+        decir("Guardando el informe…");
+        new Thread(() -> { File d = Informe.carpeta(this); if (d != null) Informe.datos(this, d); runOnUiThread(() -> decir(d == null ? "No encuentro ningún USB. Ponlo y vuelve a tocar" : "Informe guardado en el USB")); }).start();
+    }
+
     // ======================= páginas =======================
     private void vistas() {
         titulo("Pantalla");
@@ -139,8 +146,7 @@ public final class Menu extends Activity {
         si("Vuelta al abrir", "El carro gira unos segundos al abrir la cámara a mano", "vuelta_inicio");
         si("Recordar mirar alrededor", null, "aviso_mirar");
         titulo("Cada cámara");
-        si("Ver la cámara completa", "Todo lo que alcanza a ver, con los bordes redondos del lente. Si está apagado, se recortan los lados para llenar el recuadro", "completa");
-        elegir("Forma de la imagen", "La radio la entrega en 16:9. Si ves las cosas muy anchas, prueba otra: se ve entera, sin recortar. No cambia la vista desde arriba ni los videos", "forma", new int[]{0, 1, 2}, new String[]{"16:9, como llega", "4:3", "3:4"});
+        elegir("Forma de la imagen", "Cómo se ve cada cámara. No cambia la vista desde arriba ni los videos", "forma_camara", new int[]{0, 1, 2, 3}, new String[]{"Llena el recuadro, como la app de fábrica", "4:3", "16:9, tal como llega", "16:9, recortando los lados"});
         titulo("Cámara de atrás");
         si("Como en un espejo", "Lo que está a tu izquierda se ve a la izquierda", "espejo");
         titulo("Guías");
@@ -174,7 +180,6 @@ public final class Menu extends Activity {
         elegir("Calidad", null, "calidad", new int[]{5, 8, 12}, new String[]{"Normal, 2,2 GB por hora", "Alta, 3,6 GB por hora", "Máxima, 5,4 GB por hora"});
         elegir("Proteger el video si hay un golpe", "Solo si la radio tiene sensor de movimiento", "golpes", new int[]{0, 1, 2, 3}, new String[]{"No", "Golpe fuerte", "Golpe medio", "Golpe suave"});
         titulo("Radio");
-        elegir("Cómo llegan las cámaras", "Solo si la imagen sale estirada en franjas", "orden_camaras", new int[]{0, 1, 2}, new String[]{"Automático", "Una debajo de otra", "Una al lado de otra"});
         elegir("Esperar al encender el carro", "Tiempo antes de abrir la cámara", "espera_camara", new int[]{0, 3, 6, 10}, new String[]{"Nada", "3 segundos", "6 segundos", "10 segundos"});
         boolean cam = checkSelfPermission("android.permission.CAMERA") == PackageManager.PERMISSION_GRANTED, enc = Settings.canDrawOverlays(this);
         accion("Permiso de cámara", cam ? "Concedido" : "Falta: toca para darlo", () -> { if (!cam) requestPermissions(new String[]{"android.permission.CAMERA"}, 1); });
@@ -225,6 +230,7 @@ public final class Menu extends Activity {
             switch (n) {
                 case "atras": c.drawLine(-16, 0, 16, 0, l); p.moveTo(-4, -12); p.lineTo(-16, 0); p.lineTo(-4, 12); break;
                 case "video": c.drawRoundRect(new RectF(-26, -15, 10, 17), 5, 5, l); p.moveTo(10, -3); p.lineTo(26, -12); p.lineTo(26, 14); p.lineTo(10, 5); c.drawCircle(-8, 1, 7, l); break;
+                case "informe": p.moveTo(-17, -25); p.lineTo(7, -25); p.lineTo(18, -14); p.lineTo(18, 25); p.lineTo(-17, 25); p.close(); p.moveTo(7, -25); p.lineTo(7, -14); p.lineTo(18, -14); for (int i = 0; i < 3; i++) { p.moveTo(-9, -3 + i * 9); p.lineTo(10, -3 + i * 9); } break;
                 case "ojo": p.moveTo(-26, 0); p.quadTo(0, -26, 26, 0); p.quadTo(0, 26, -26, 0); p.close(); c.drawCircle(0, 0, 8, l); break;
                 case "capas": for (int i = 2; i >= 0; i--) { float y = -10 + i * 10; p.moveTo(-24, y); p.lineTo(0, y + 12); p.lineTo(24, y); if (i == 0) { p.lineTo(0, y - 12); p.close(); } } break;
                 case "bajar": p.moveTo(0, -24); p.lineTo(0, 10); p.moveTo(-12, -1); p.lineTo(0, 11); p.lineTo(12, -1); p.moveTo(-24, 10); p.lineTo(-24, 23); p.lineTo(24, 23); p.lineTo(24, 10); break;
