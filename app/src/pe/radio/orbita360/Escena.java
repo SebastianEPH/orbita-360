@@ -292,12 +292,13 @@ public final class Escena {
     }
 
     // ======================= mallas =======================
-    /** Cuánto pone cada cámara en un punto del piso: una sola en los costados y mezcla en diagonal en las cuatro esquinas. */
+    private static final float[] MEDIO = {45, 22};
+    /** Cuánto pone cada cámara en un punto del piso: una sola en los costados y mezcla en las cuatro esquinas, donde diga la calibración. */
     private static void pesos(Calibracion c, float x, float y, float[] w) {
         float a = Math.abs(x) - c.ancho / 2, b = Math.abs(y) - c.largo / 2, f;
         boolean debajo = a <= 0 && b <= 0;
         if (!debajo && a <= 0) f = 1; else if (!debajo && b <= 0) f = 0;
-        else { float k = ((float) Math.toDegrees(debajo ? Math.atan2(-a, -b) : Math.atan2(b, a)) - 34) / 22; k = Math.max(0, Math.min(1, k)); f = k * k * (3 - 2 * k); }
+        else { float[] u = debajo ? MEDIO : c.costura[(y >= 0 ? 0 : 2) + (x < 0 ? 0 : 1)]; float k = ((float) Math.toDegrees(debajo ? Math.atan2(-a, -b) : Math.atan2(b, a)) - u[0] + u[1] / 2) / u[1]; k = Math.max(0, Math.min(1, k)); f = k * k * (3 - 2 * k); }
         Arrays.fill(w, 0);
         w[y >= 0 ? Calibracion.DEL : Calibracion.TRA] = .004f + f;
         w[x < 0 ? Calibracion.IZQ : Calibracion.DER] = .004f + 1 - f;
@@ -578,7 +579,10 @@ public final class Escena {
         Matrix.multiplyMM(PV, 0, P, 0, V, 0);
         unir(centro, PV);
         sombra(c, PV, .07f, .96f);
+        // la pared del tazón que queda entre quien mira y el carro se ve por afuera: no se dibuja, para que no tape lo de adentro
+        GLES30.glEnable(GLES30.GL_CULL_FACE); GLES30.glCullFace(GLES30.GL_BACK); GLES30.glFrontFace(GLES30.GL_CW);
         unir(tazon, PV);
+        GLES30.glFrontFace(GLES30.GL_CCW); GLES30.glDisable(GLES30.GL_CULL_FACE);
         radares(c, PV);
         guiasPiso(c, PV, .03f);
         ponerCarro(x, y, z);

@@ -5,7 +5,8 @@ import { crearModelo } from '../src/index.ts';
 import { luzPrincipal, reflejos } from '../src/estudio.ts';
 const W = 480, H = 264, r = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setPixelRatio(2); r.setSize(W, H); r.setClearColor(0, 0); r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.25;
 const e = new T.Scene(); e.environment = reflejos(r); e.add(luzPrincipal(), new T.AmbientLight(0xffffff, 1.1));
-const m = crearModelo('custom', { marcas: true }); m.pintura.color.set('#8f989f'); m.pintura.metalness = 0.25; e.add(m.raiz);
+const m = crearModelo('custom', { marcas: true }); m.pintura.color.set('#1f1f22'); m.pintura.metalness = 0.35;   // con esta luz se ve como el gris oscuro del carro del dueño (#47474c en exportar.ts)
+ e.add(m.raiz);
 for (const [k, l] of Object.entries(m.luces)) l.emissiveIntensity = ['dia', 'freno'].includes(k) ? l.userData.brillo * 0.6 : 0;
 const V = { adelante: [[11, 1.9, 0], [0, .95, 0], 12.4], atras: [[-11, 1.9, 0], [0, .9, 0], 12.6], izquierda: [[0, 1.5, -14], [-.2, .9, 0], 13], derecha: [[0, 1.5, 14], [-.2, .9, 0], 13], llantas: [[3.6, 1, -3.9], [1.45, .52, -.85], 17], libre: [[7.2, 4.2, -7.2], [0, .8, 0], 16] };
 window.o = {}; for (const [k, [p, a, f]] of Object.entries(V)) { const c = new T.PerspectiveCamera(f, W / H, .1, 80); c.position.set(...p); c.lookAt(...a); r.render(e, c); window.o[k] = r.domElement.toDataURL('image/png'); }

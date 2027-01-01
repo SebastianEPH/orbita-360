@@ -20,6 +20,12 @@ final class Calibracion {
     final String fecha, origen, lente, config;
     final float[][] giro = new float[4][9], pos = new float[4][3], centro = new float[4][2];
     final double[] errorCamara = new double[4];
+    /** Por dónde pasa la unión en cada esquina: ángulo (0 = hacia el costado, 90 = hacia adelante o atrás) y ancho de la mezcla. Opcional: así un objeto alto queda entero en una sola cámara. */
+    final float[][] costura = {{45, 22}, {45, 22}, {45, 22}, {45, 22}};
+    private static final String[] ESQUINA = {"del_izq", "del_der", "tra_izq", "tra_der"};
+    /** Deformación suave de cada imagen, en píxeles: corrige lo que no se explica moviendo la cámara, como un piso con desnivel. Opcional. */
+    static final int NX = 17, NY = 10;
+    private final float[][] deforma = new float[4][];
     private final float[] radios;
     private final float thMax;
 
@@ -36,6 +42,12 @@ final class Calibracion {
             JSONObject k = j.getJSONObject("camaras").getJSONObject(NOMBRE[c]);
             giro[c] = lista(k.getJSONArray("giro"), 9); pos[c] = lista(k.getJSONArray("posicion"), 3); centro[c] = lista(k.getJSONArray("centro"), 2);
             errorCamara[c] = k.optDouble("error", 0);
+            if (k.has("deformacion")) deforma[c] = lista(k.getJSONArray("deformacion"), NX * NY * 2);
+        }
+        JSONObject u = j.optJSONObject("costuras");
+        for (int e = 0; u != null && e < 4; e++) if (u.has(ESQUINA[e])) {
+            costura[e] = lista(u.getJSONArray(ESQUINA[e]), 2);
+            if (!(costura[e][0] >= 0 && costura[e][0] <= 90 && costura[e][1] >= 1 && costura[e][1] <= 90)) throw new Exception("Las uniones de la calibración no son válidas");
         }
     }
 
@@ -59,9 +71,17 @@ final class Calibracion {
         int i = Math.min(radios.length - 2, (int) x);
         double r = radios[i] + (radios[i + 1] - radios[i]) * (x - i), k = h < 1e-6 ? 0 : r / h;
         o[0] = centro[c][0] + (float) (u * k); o[1] = centro[c][1] + (float) (v * k);
+        if (deforma[c] != null) deformar(deforma[c], o);
         float borde = Math.min(Math.min(o[0], W - o[0]), Math.min(o[1], H - o[1]));
         o[2] = Math.max(0, Math.min(1, borde / 40)) * (float) Math.max(0, Math.min(1, (1.62 - th) / 0.12));
         return o[2] > 0;
+    }
+
+    private static void deformar(float[] d, float[] o) {
+        float x = Math.max(0, Math.min(NX - 1.001f, o[0] / W * (NX - 1))), y = Math.max(0, Math.min(NY - 1.001f, o[1] / H * (NY - 1)));
+        int i = (int) x, j = (int) y, p = (j * NX + i) * 2, q = p + NX * 2;
+        float a = x - i, b = y - j;
+        for (int n = 0; n < 2; n++) o[n] += (d[p + n] * (1 - a) + d[p + 2 + n] * a) * (1 - b) + (d[q + n] * (1 - a) + d[q + 2 + n] * a) * b;
     }
 
     boolean punto(int c, float x, float y, float z, float[] o) { return direccion(c, x - pos[c][0], y - pos[c][1], z - pos[c][2], o); }

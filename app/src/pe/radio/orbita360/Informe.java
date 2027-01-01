@@ -37,7 +37,8 @@ public final class Informe {
     private Informe() { }
 
     /** Carpeta nueva en el primer USB donde se pueda escribir; null si no hay ninguno. */
-    public static File carpeta(Context c) {
+    public static File carpeta(Context c) { return carpeta(c, CARPETA); }
+    static File carpeta(Context c, String nombre) {
         List<File> donde = new ArrayList<>();
         File[] d = c.getExternalFilesDirs(null);
         for (int i = 1; i < d.length; i++) {
@@ -47,7 +48,7 @@ public final class Informe {
             donde.add(d[i]);
         }
         for (String r : new String[]{"/storage", "/mnt/media_rw", "/mnt/usb"}) { File[] f = new File(r).listFiles(); if (f != null) for (File x : f) if (x.isDirectory() && !x.getName().equals("emulated") && !x.getName().equals("self")) donde.add(x); }
-        String n = CARPETA + "/" + Almacen.ahora("yyyy-MM-dd_HH-mm-ss");
+        String n = nombre + "/" + Almacen.ahora("yyyy-MM-dd_HH-mm-ss");
         for (File r : donde) { File x = new File(r, n); if (x.mkdirs() || x.isDirectory()) { File p = new File(x, "prueba"); try { Almacen.escribir(p, new byte[]{1}); p.delete(); return x; } catch (IOException e) { x.delete(); } } }
         return null;
     }

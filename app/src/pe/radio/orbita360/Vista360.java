@@ -132,6 +132,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     private void parar(boolean quitada) {
         if (!visible) return;
         visible = false;
+        if (sesion != null) sesion.terminar();
         for (Runnable x : new Runnable[]{conectar, finVuelta, reloj, alFondoQuieta}) removeCallbacks(x);
         dando = false;
         if (unido != null) { if (quitada) unido.desconectar(this); else unido.pausar(this); if (unido.imagen != null) unido.imagen.setOnFrameAvailableListener(null); }
@@ -268,7 +269,10 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         }).start());
     }
 
-    static boolean pedirCalibrar;
+    static boolean pedirCalibrar, pedirSesion;
+    private Sesion sesion;
     /** Al volver del menú: puede haber pedido una foto para calibrar. */
-    public void alVolver() { if (pedirCalibrar) { pedirCalibrar = false; postDelayed(() -> { Servicio s = Servicio.yo; if (s != null) paraCalibrar(s); }, 800); } }
+    public void alVolver() {
+        if (pedirSesion) { pedirSesion = false; postDelayed(() -> { if (visible && sesion == null) sesion = Sesion.empezar(this, act, escena, () -> sesion = null); }, 1200); }
+        if (pedirCalibrar) { pedirCalibrar = false; postDelayed(() -> { Servicio s = Servicio.yo; if (s != null) paraCalibrar(s); }, 800); } }
 }

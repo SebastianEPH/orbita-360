@@ -205,7 +205,10 @@ public final class Menu extends Activity {
             try { usar(al.importar(f)); decir("Calibración puesta"); } catch (Exception e) { decir("No sirve: " + e.getMessage()); }
         });
         if (al.anterior().exists()) accion("Volver a la anterior", null, () -> { try { usar(al.volver()); decir("Volviste a la calibración anterior"); } catch (Exception e) { decir("No se pudo: " + e.getMessage()); } });
-        accion("Guardar fotos para calibrar", "Las deja en el USB, listas para abrirlas en la computadora", () -> { Vista360.pedirCalibrar = true; finish(); });
+        titulo("Fotos para calibrar");
+        elegir("Tomar una foto cada", "Con el carro quieto", "cada_foto", new int[]{2, 5, 10, 30}, new String[]{"2 segundos", "5 segundos", "10 segundos", "30 segundos"});
+        accion("Empezar a tomar fotos", "Van al USB, en la carpeta " + Sesion.CARPETA + ", hasta que toques Terminar", () -> { Vista360.pedirSesion = true; finish(); });
+        accion("Guardar una sola foto", "En el formato que abre el calibrador", () -> { Vista360.pedirCalibrar = true; finish(); });
     }
     private void usar(Calibracion k) { Servicio s = Servicio.yo; if (s != null) s.calibrar(k); abrir(pagina); }
 

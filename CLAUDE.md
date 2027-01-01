@@ -28,6 +28,10 @@ App de cámara 360 propia para la autorradio del dueño (NWD K4811, Unisoc UIS85
 - **Imagen de la radio**: una sola de 1280×2880, apiladas trasera, izquierda, derecha, delantera (`Calibracion.FRANJA`). Cámara con id `1`, la misma que abre la original.
 - **Unión**: al cargar la calibración se calcula una vez, para cada punto de la malla, su lugar en la foto y cuánto pone cada cámara (mezcla en diagonal en las esquinas). Cada cuadro solo dibuja.
 - **Debajo del carro** (pedido del dueño): imagen real hasta el contorno; adentro, donde ninguna cámara ve, una sombra (`Escena.sombra`). Antes se reflejaba el piso y un gato salía con dos caras: **no volver a copiar imagen**. Pendiente: piso guardado mientras avanza.
+- **Uniones y deformación** (opcionales en `calibracion.json`): `costuras` = {esquina: [ángulo, ancho]} (0 hacia el costado, 90 hacia adelante o atrás; sin eso, 45 y 22) y `deformacion` en cada cámara (17 × 10 puntos, en píxeles).
+  Un objeto alto cerca de una esquina solo sale entero si la unión no lo cruza. `Calibracion.java` y `../config-360-rav4/auto/fotos.py` deben calcular lo mismo.
+- **Vista 3D**: la pared del tazón que queda entre quien mira y el carro no se dibuja (pedido del dueño: le tapaba lo de adentro).
+- **Fotos para calibrar** (`Sesion`): una cada 2 a 30 s, al USB, en `OrbitaCalibracion/<fecha>/`. Toma la imagen del procesador; si no llega, la de la pantalla.
 - **calibracion.json** lo genera `auto/orbita.py` en `../config-360-rav4` a partir de los 32 puntos. La app no recalcula nada: así lo que se ve al calibrar es lo que se ve en la radio.
 - **Avisos del carro**: `com.percherry.roundadas.LOOK_AROUND_360_CAN[_DataEvent]` con textos JSON (`gear_box`, `light`, `double_flash`, `speed`, `steering_wheel`, `door`, `radar`) y `com.nwd.action.ACTION_MCU_STATE_CHANGE` (contacto). Sacados del APK original.
 - **Iconos**: se leen del APK original instalado en la radio (`getResourcesForApplication`); si no está, `Iconos` los dibuja. No copiar los originales aquí.
@@ -59,7 +63,7 @@ La imagen entera, estirada a lo alto hasta llenar el recuadro de 853×800, sin r
 ## Pantalla: decisiones del dueño
 - Abajo a la derecha, la palanca (`Palanca`, P R N D S). **No volver a poner el mensaje «Mira siempre alrededor»**: le estorba.
 - Arriba a la izquierda: grabando, solo el punto rojo; si no graba, «○ Grabación apagada» en su recuadro gris. No cambiar ese mensaje.
-- Barra: Adelante, Atrás, Izquierda, Derecha, Llantas, 3D, Foto y Ajustes, con su nombre. Un toque, una vista. Las demás vistas de la app original se quitaron porque no las usa.
+- Barra: Adelante, Atrás, Izquierda, Derecha, Llantas, 3D, Foto y Ajustes, con su nombre. Las fotos de los botones llevan el gris oscuro del carro (`herramientas/iconos.html` + `recortar.py`). Un toque, una vista. Las demás vistas de la app original se quitaron porque no las usa.
 - Vistas 3D: nunca giran solas; manda el dedo (un dedo gira y sube, dos acercan). Solo la presentación al abrir da una vuelta, y se corta al tocar.
 
 ## Reglas: cuándo se abre y se cierra la cámara
