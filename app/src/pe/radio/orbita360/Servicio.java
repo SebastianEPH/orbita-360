@@ -186,6 +186,13 @@ public final class Servicio extends Service implements SensorEventListener {
     /** El launcher le cuenta lo que lee del carro, en la misma forma que los avisos de la radio. Devuelve si la cámara está lista. */
     public static boolean contar(android.os.Bundle b) { Servicio s = yo; if (s == null || s.cal == null && !s.camaraViva) return false; s.avisar(b); return true; }
 
+    /** Otra pantalla tapó la cámara estando en reversa: se abre de nuevo, atrás. */
+    public static boolean reabrirReversa() {
+        Servicio s = yo;
+        if (s == null || abridor == null || !s.auto.reversa() || !s.aj.si("abrir_reversa")) return false;
+        s.pendiente = Vistas.ATRAS; s.abiertaPorCarro = true; abridor.abrir(); return true;
+    }
+
     private final BroadcastReceiver memoria = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) {
         if (Intent.ACTION_MEDIA_EJECT.equals(i.getAction()) && grabador != null) grabador.parar();
         ui.postDelayed(Servicio.this::grabarSiToca, 2500);

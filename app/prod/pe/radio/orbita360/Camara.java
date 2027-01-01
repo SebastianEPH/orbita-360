@@ -26,6 +26,7 @@ final class Camara {
     interface Aviso { void camara(boolean viva, String error); }
 
     private final CameraManager cm;
+    private final Context ctx;
     private final Aviso aviso;
     private final Surface pantalla;
     private final Grabador g;
@@ -37,7 +38,7 @@ final class Camara {
     private boolean quiere, abriendo, visible, grabando;
 
     Camara(Context c, Surface pantalla, Grabador g, Aviso aviso) {
-        cm = (CameraManager) c.getSystemService(Context.CAMERA_SERVICE);
+        ctx = c; cm = (CameraManager) c.getSystemService(Context.CAMERA_SERVICE);
         this.pantalla = pantalla; this.g = g; this.aviso = aviso;
         hilo.start(); h = new Handler(hilo.getLooper());
         try {
@@ -59,11 +60,22 @@ final class Camara {
     void mostrar(boolean si) { h.post(() -> { visible = si; pedir(); }); }
     void grabar(boolean si) { h.post(() -> { grabando = si; pedir(); }); }
 
-    private final Runnable otraVez = this::intentar;
+    private final Runnable otraVez = this::intentar, abrirYa = this::abrirYa;
+    private int quitadas;   // veces seguidas que otra app se la llevó
+    private static final String ORIGINAL = "com.ivicar.avm";
+    private boolean hayOriginal() { try { return ctx.getPackageManager().getApplicationInfo(ORIGINAL, 0).enabled; } catch (android.content.pm.PackageManager.NameNotFoundException e) { return false; } }
+    /**
+     * La app de fábrica tiene la cámara desde que arranca y la reclama a los 3 s si se la quitan. Con este aviso de la radio, mandado solo a ella, la suelta sin reclamarla;
+     * la vuelve a tomar al encender el carro. Solo hace caso si en ese momento la tiene abierta.
+     */
+    private void pedirla() { ctx.sendBroadcast(new android.content.Intent("com.nwd.ACTION_BACKGROUND_TASK_FINISH").setPackage(ORIGINAL).putExtra("extra_sleep_wake_reason", 2)); }
+
     private void fallo(String e) { Registro.anotar("cámara: " + e); soltar(); aviso.camara(false, e); if (quiere) { h.removeCallbacks(otraVez); h.postDelayed(otraVez, 3000); } }
+    /** Se la llevó otra app: se le da tiempo de terminar de abrirla (antes no hace caso al aviso) y se le pide. Cada vez se espera un poco más. */
+    private void quitada() { int n = Math.min(4, quitadas++); fallo("Otra app está usando la cámara"); if (quiere && hayOriginal()) { h.removeCallbacks(otraVez); h.postDelayed(otraVez, 1000 + 500 * n); } }
 
     private void soltar() {
-        h.removeCallbacks(otraVez);
+        h.removeCallbacks(otraVez); h.removeCallbacks(abrirYa); h.removeCallbacks(firme);
         if (ses != null) { ses.close(); ses = null; }
         if (cam != null) { cam.close(); cam = null; }
         abriendo = false;
@@ -72,11 +84,18 @@ final class Camara {
     private void intentar() {
         if (!quiere || cam != null || abriendo) return;
         abriendo = true;
+        if (hayOriginal()) { pedirla(); h.postDelayed(abrirYa, 500); } else abrirYa();
+    }
+
+    /** Diez segundos sin que nadie la quite: la cuenta empieza de nuevo. */
+    private final Runnable firme = () -> { if (quitadas > 0) Registro.anotar("cámara: la app original la soltó, tras " + quitadas + (quitadas == 1 ? " intento" : " intentos")); quitadas = 0; };
+
+    private void abrirYa() {
         try {
             cm.openCamera(ID, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice d) { abriendo = false; if (!quiere) { d.close(); return; } cam = d; sesion(); }
-                @Override public void onDisconnected(CameraDevice d) { d.close(); if (cam == d || cam == null) fallo("Otra app está usando la cámara"); }
-                @Override public void onError(CameraDevice d, int e) { d.close(); if (cam == d || cam == null) fallo(e == ERROR_CAMERA_IN_USE || e == ERROR_MAX_CAMERAS_IN_USE ? "Otra app está usando la cámara" : "La cámara no respondió (" + e + ")"); }
+                @Override public void onDisconnected(CameraDevice d) { d.close(); if (cam == d || cam == null) quitada(); }
+                @Override public void onError(CameraDevice d, int e) { d.close(); if (cam != d && cam != null) return; if (e == ERROR_CAMERA_IN_USE || e == ERROR_MAX_CAMERAS_IN_USE) quitada(); else fallo("La cámara no respondió (" + e + ")"); }
             }, h);
         } catch (Exception e) { fallo("No se pudo abrir la cámara: " + e.getMessage()); }
     }
@@ -85,7 +104,7 @@ final class Camara {
         final boolean video = lector != null;
         try {
             cam.createCaptureSession(video ? Arrays.asList(pantalla, lector.getSurface()) : Collections.singletonList(pantalla), new CameraCaptureSession.StateCallback() {
-                @Override public void onConfigured(CameraCaptureSession s) { if (cam == null) { s.close(); return; } ses = s; pedir(); aviso.camara(true, null); }
+                @Override public void onConfigured(CameraCaptureSession s) { if (cam == null) { s.close(); return; } ses = s; pedir(); aviso.camara(true, null); h.removeCallbacks(firme); h.postDelayed(firme, 10000); }
                 @Override public void onConfigureFailed(CameraCaptureSession s) { if (video) sinVideo(); else fallo("La cámara no aceptó el tamaño de imagen"); }
             }, h);
         } catch (Exception e) { if (video) sinVideo(); else fallo("No se pudo usar la cámara: " + e.getMessage()); }
