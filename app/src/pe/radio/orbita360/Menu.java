@@ -1,7 +1,6 @@
 package pe.radio.orbita360;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -124,7 +123,7 @@ public final class Menu extends Activity {
         r.run();
         fila(t, d, x).setOnClickListener(q -> {
             int m = 0; for (int i = 0; i < v.length; i++) if (v[i] == aj.num(k)) m = i;
-            new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle(t).setSingleChoiceItems(n, m, (a, i) -> { aj.poner(k, v[i]); r.run(); cambio(k); a.dismiss(); }).show();
+            new Cuadro(this).elegir(t, n, m, i -> { aj.poner(k, v[i]); r.run(); cambio(k); });
         });
     }
 
@@ -158,7 +157,7 @@ public final class Menu extends Activity {
     private void ajustes() {
         if (Informe.lanzador != null) {   // solo dentro del launcher: sola, la app no tiene un carro antes de la cámara
             titulo("Al tocar el carro");
-            elegir("Cómo se abre la cámara", "Si la abre el carro, por ejemplo en reversa, siempre va directo a la cámara que toca", "apertura", new int[]{0, 1}, new String[]{"El carro gira y se va al costado", "El carro se queda y aparece el lugar en 3D"});
+            elegir("Cómo se abre la cámara", "Si la abre el carro, por ejemplo en reversa, siempre va directo a la cámara que toca", "al_tocar", new int[]{1, 0}, new String[]{"El carro se queda y aparece el lugar en 3D", "El carro gira y se va al costado"});
         }
         titulo("Abrir la cámara sola");
         si("Al poner reversa", null, "abrir_reversa");
@@ -188,8 +187,8 @@ public final class Menu extends Activity {
         boolean cam = checkSelfPermission("android.permission.CAMERA") == PackageManager.PERMISSION_GRANTED, enc = Settings.canDrawOverlays(this);
         accion("Permiso de cámara", cam ? "Concedido" : "Falta: toca para darlo", () -> { if (!cam) requestPermissions(new String[]{"android.permission.CAMERA"}, 1); });
         accion("Abrirse encima de otras apps", enc ? "Concedido" : "Falta: sin esto no puede abrirse sola al poner reversa", () -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
-        accion("Volver a los valores de fábrica", "No toca la calibración ni los videos", () -> new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("¿Volver a los valores de fábrica?")
-                .setNegativeButton("Cancelar", null).setPositiveButton("Volver", (d, w) -> { aj.deFabrica(); cambio("grabar"); abrir(pagina); }).show());
+        accion("Volver a los valores de fábrica", "No toca la calibración ni los videos", () -> new Cuadro(this).aviso("¿Volver a los valores de fábrica?", "Se borra todo lo que elegiste en los ajustes de la cámara. La calibración y los videos se quedan.",
+                "Volver", () -> { aj.deFabrica(); cambio("grabar"); abrir(pagina); }, "Cancelar"));
     }
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) { Servicio s = Servicio.yo; if (s != null) s.abrirCamara(); abrir(pagina); }
 

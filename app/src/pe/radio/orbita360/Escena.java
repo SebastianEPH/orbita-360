@@ -90,7 +90,7 @@ public final class Escena {
     int getHeight() { return alto; }
 
     // ======================= órdenes =======================
-    void camara(SurfaceTexture t) { queueEvent(() -> { if (tex != t) { soltar(); tex = t; } ultimo = 0; vieja = hayCuadro = true; requestRender(); }); }
+    void camara(SurfaceTexture t) { queueEvent(() -> { if (tex != t) { soltar(); tex = t; } ultimo = 0; nuevos = 0; vieja = hayCuadro = true; requestRender(); }); }
     private boolean vieja;   // el cuadro que quedó guardado de la vez anterior: se saca para dar paso a los nuevos, pero no se muestra
     /** Para reproducir: crea `n` entradas de video (4 o 1) y las entrega ya listas. Sin guías, que son del momento de manejar. */
     void videos(int n, java.util.function.Consumer<android.view.Surface[]> listas) {
@@ -134,6 +134,9 @@ public final class Escena {
     public boolean alaDerecha() { return aveDerecha; }
     /** Ya hay imagen de la cámara para mostrar. */
     public boolean conImagen() { return ultimo != 0; }
+    /** La imagen ya se puede enseñar: los primeros cuadros de una cámara recién abierta suelen llegar oscuros. */
+    public boolean asentada() { return nuevos >= 4; }
+    private volatile int nuevos;
     void llegoCuadro() { hayCuadro = true; requestRender(); }
     void calibracion(final Calibracion c) {
         if (c == cal) return;
@@ -278,7 +281,7 @@ public final class Escena {
                     giro = String.format(java.util.Locale.US, "%.2f %.2f / %.2f %.2f / %.2f %.2f", g[0], g[1], g[4], g[5], g[12], g[13]);
                     Registro.anotar("giro que Android pide para la imagen (no se aplica): " + giro);
                 }
-                if (!vieja && tex.getTimestamp() != 0) ultimo = t;
+                if (!vieja && tex.getTimestamp() != 0) { ultimo = t; nuevos++; }
                 vieja = false;
             }
         } catch (RuntimeException e) { if (!unida) { amarrada = true; tex = null; } Registro.falla("imagen de la cámara", e); }

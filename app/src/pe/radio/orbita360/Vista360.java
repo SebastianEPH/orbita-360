@@ -106,7 +106,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     private boolean delCarro;
     private float[] sitio;
     /** La persona eligió que, al tocarlo, el carro se quede donde está. */
-    public boolean enSuSitio() { return aj.num("apertura") == 1; }
+    public boolean enSuSitio() { return aj.num("al_tocar") == 1; }
     private long desde;
 
     private final Runnable conectar = new Runnable() { public void run() {
@@ -169,7 +169,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         if (sitio != null && boton == Vistas.LIBRE) escena.desde(sitio); else { sitio = null; escena.ver(v, entera); }
         barra.estado(boton);
         nombre.setText(Vistas.nombre(v));
-        nombre.animate().cancel(); nombre.setAlpha(1);
+        nombre.animate().cancel(); nombre.setAlpha(sitio != null ? 0 : 1);   // con el carro en su sitio, nada encima
         nombre.animate().alpha(0).setStartDelay(1600).setDuration(400);
     }
 

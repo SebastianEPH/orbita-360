@@ -1,7 +1,6 @@
 package pe.radio.orbita360;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -142,8 +141,7 @@ public final class Grabaciones extends Activity {
         }
         if (puesto + 1 < lista.size()) boton(b, "Anterior", () -> ver(puesto + 1));
         if (puesto > 0) boton(b, "Siguiente", () -> ver(puesto - 1));
-        boton(b, "Borrar", () -> new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("¿Borrar este archivo?").setMessage("No se puede recuperar.").setNegativeButton("Cancelar", null)
-                .setPositiveButton("Borrar", (d, w) -> { cerrar(); Almacen.borrar(f); llenar(); }).show());
+        boton(b, "Borrar", () -> new Cuadro(this).aviso("¿Borrar este archivo?", "No se puede recuperar.", "Borrar", () -> { cerrar(); Almacen.borrar(f); llenar(); }, "Cancelar"));
         visor.addView(b, new FrameLayout.LayoutParams(-1, px(76), Gravity.BOTTOM));
         raiz.addView(visor, -1, -1);
     }

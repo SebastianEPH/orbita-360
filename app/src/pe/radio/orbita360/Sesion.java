@@ -1,7 +1,6 @@
 package pe.radio.orbita360;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.ImageFormat;
 import android.graphics.Rect;
@@ -94,7 +93,7 @@ final class Sesion {
         fin = true;
         act.runOnUiThread(() -> {
             v.removeView(letrero); alTerminar.run();
-            if (!act.isFinishing() && !act.isDestroyed()) new AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(t).setMessage(m).setPositiveButton("Listo", null).show();
+            if (!act.isFinishing() && !act.isDestroyed()) new Cuadro(act).aviso(t, m, "Listo", null, null);
         });
     }
 }
