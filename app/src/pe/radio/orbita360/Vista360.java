@@ -37,6 +37,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     private Palanca palanca;
     private TextView guardar;
     private View pie;
+    private Cambio cambio;
     private Flechas flechas;
     private Ajuste aj;
     private int boton;
@@ -61,7 +62,11 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         palanca = new Palanca(a);
         r.addView(rec, en(Gravity.TOP | Gravity.START, 16, 16, 0, 0));
         r.addView(aviso, en(Gravity.CENTER, 0, 0, 0, 0));
-        r.addView(nombre, en(Gravity.TOP | Gravity.END, 0, 16, 16, 0));
+        r.addView(nombre, en(Gravity.TOP | Gravity.END, 0, 16, 16 + 104 + 12, 0));
+        cambio = new Cambio(a);
+        cambio.setOnClickListener(x -> cambiar());
+        FrameLayout.LayoutParams lc = new FrameLayout.LayoutParams(px(104), px(96), Gravity.TOP | Gravity.END); lc.setMargins(0, px(16), px(16), 0);
+        r.addView(cambio, lc);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(232), px(56), Gravity.BOTTOM | Gravity.END); lp.setMargins(0, 0, px(16), px(16));
         r.addView(palanca, lp);
         flechas = new Flechas(a);
@@ -152,7 +157,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         if (sesion != null) sesion.terminar();
         for (Runnable x : new Runnable[]{conectar, finVuelta, reloj, alFondoQuieta}) removeCallbacks(x);
         dando = false;
-        if (quitada) barra.abrir(false);
+        if (quitada) { barra.abrir(false); sitio3d = null; }
         if (quitada && sitio != null) { sitio = null; boton = Vistas.ADELANTE; }   // la próxima vez empieza de nuevo
         if (unido != null) { if (quitada) unido.desconectar(this); else unido.pausar(this); if (unido.imagen != null) unido.imagen.setOnFrameAvailableListener(null); }
         revisar();
@@ -181,10 +186,19 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         int v = vista();
         if (sitio != null && boton == Vistas.LIBRE) escena.desde(sitio); else { sitio = null; escena.ver(v, entera); }
         barra.estado(boton);
+        cambio.lleva(boton == Vistas.LIBRE ? "Adelante" : "3D");
         nombre.setText(Vistas.nombre(v));
         nombre.animate().cancel(); nombre.setAlpha(sitio != null ? 0 : 1);   // con el carro en su sitio, nada encima
         nombre.animate().alpha(0).setStartDelay(1600).setDuration(400);
     }
+
+    /** Del 3D a la cámara de adelante; de cualquier cámara, al 3D tal como se había dejado. */
+    private void cambiar() {
+        if (boton == Vistas.LIBRE) { if (sitio != null) sitio3d = escena.sitioAhora(); boton(Vistas.ADELANTE); return; }
+        sitio = sitio3d;
+        boton(Vistas.LIBRE);
+    }
+    private float[] sitio3d;
 
     @Override public void boton(int b) {
         if (b == boton && !entera) return;
