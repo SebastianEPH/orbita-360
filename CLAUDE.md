@@ -41,6 +41,14 @@ App de cámara 360 propia para la autorradio del dueño (NWD K4811, Unisoc UIS85
 `npm run vista` → http://localhost:4360. Emulador propio (`orbita360`, puerto 5582), aparte del del launcher (5554): no apagar ese. Con `-gpu host` va a 60 cuadros por segundo.
 El codificador de ese emulador está roto (falla hasta `screenrecord`) y por eso la vista previa le pasa los cuadros por memoria, a 480×1080; a veces sale un cuadro malo o se reinicia solo.
 
+## Cámaras en filas o en columnas
+En el carro (01-01-2027) la imagen de 1280×2880 no llegó como en `frame_0` (cuatro filas de 1280×720) sino en **cuatro columnas** de 320×2880, cada cámara estirada a lo alto. **No se sabe por qué**: la original pide
+lo mismo y ya se estaban pidiendo las dos salidas (pantalla y procesador). El modo lo eligen `persist.vendor.sensor.front.channel` (4) y `.mode` (`720p_25fps`), que una app normal no puede escribir; se anotan en registro.txt.
+- `Orden` mira la imagen y decide solo; se guarda aparte para la pantalla (`orden_pantalla`) y para el video (`orden_video`). A mano: Menú → Radio → «Cómo llegan las cámaras».
+- En columnas cada cámara trae 320 puntos de ancho: se acomoda, pero con menos detalle. Lo ideal es lograr que llegue en filas.
+- El orden de las columnas (trasera, izquierda, derecha, delantera) es una suposición. Se confirma con `muestra_camaras.jpg`, la imagen tal como llega, una por encendido, junto a los videos.
+- Para probar: crear `…/files/vista/columnas` en el emulador y reiniciar la app.
+
 ## Por confirmar en la radio: ¿la cámara es 16:9 o 4:3?
 **Lo que dice el dueño** (31-12-2026): en la app original, con la cámara izquierda o derecha en vivo y todo el zoom quitado, y también en lo grabado, la imagen **no** se ve 16:9 sino casi cuadrada (4:3 o 3:4). Cree que la imagen real de la cámara es así.
 

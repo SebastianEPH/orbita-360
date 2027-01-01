@@ -31,6 +31,10 @@ public final class Escena {
             + "void main(){t=vec3((st*vec4(q.x,1.-q.y,0.,1.)).xy,q.z);gl_Position=m*vec4(p,1.);}";
     private static final String FC = "#version 100\n#extension GL_OES_EGL_image_external : require\nprecision mediump float;varying highp vec3 t;uniform samplerExternalOES s;uniform vec4 g;"
             + "void main(){gl_FragColor=vec4(texture2D(s,t.xy).rgb*g.rgb*mix(1.,t.z,g.a),t.z);}";
+    /** Cámaras una al lado de otra: el lugar que se busca en la imagen apilada se traduce a su columna. */
+    private static final String VK = "#version 100\nprecision highp float;attribute vec3 p;attribute vec3 q;uniform mat4 m;varying vec3 t;void main(){t=q;gl_Position=m*vec4(p,1.);}";
+    private static final String FK = "#version 100\n#extension GL_OES_EGL_image_external : require\nprecision highp float;varying vec3 t;uniform samplerExternalOES s;uniform vec4 g;uniform mat4 st;"
+            + "void main(){float k=min(floor(t.y*4.),3.),x=(k+clamp(t.x,.004,.996))*.25,y=clamp(t.y*4.-k,.001,.999);gl_FragColor=vec4(texture2D(s,(st*vec4(x,1.-y,0.,1.)).xy).rgb*g.rgb*mix(1.,t.z,g.a),t.z);}";
     private static final String VL = "#version 100\nprecision highp float;attribute vec3 p;attribute vec3 q;uniform mat4 m;varying float a;void main(){a=q.z;gl_Position=m*vec4(p,1.);}";
     private static final String FL = "#version 100\nprecision mediump float;varying float a;uniform vec4 c;void main(){gl_FragColor=vec4(c.rgb,c.a*a);}";
     /** Del carro (x adelante, y arriba, z derecha) al mundo (x derecha, y adelante, z arriba). */
@@ -62,7 +66,7 @@ public final class Escena {
     // ---- dibujo ----
     private final Lienzo lienzo;
     private final Coche carro;
-    private int progC, progL, ancho = 1, alto = 1;
+    private int progC, progK, progL, ancho = 1, alto = 1;
     private float aparece = 1;   // 0 = solo el carro sobre negro, 1 = las cámaras del todo
     private Gl.Malla[] tazon, centro, piso, solo;
     private final float[] P = new float[16], V = new float[16], PV = new float[16];
@@ -83,7 +87,7 @@ public final class Escena {
     int getHeight() { return alto; }
 
     // ======================= órdenes =======================
-    void camara(SurfaceTexture t) { queueEvent(() -> { if (tex != t) { soltar(); tex = t; } ultimo = 0; vieja = hayCuadro = true; requestRender(); }); }
+    void camara(SurfaceTexture t) { miradas = 0; queueEvent(() -> { if (tex != t) { soltar(); tex = t; } ultimo = 0; vieja = hayCuadro = true; requestRender(); }); }
     private boolean vieja;   // el cuadro que quedó guardado de la vez anterior: se saca para dar paso a los nuevos, pero no se muestra
     /** Para reproducir: crea `n` entradas de video (4 o 1) y las entrega ya listas. Sin guías, que son del momento de manejar. */
     void videos(int n, java.util.function.Consumer<android.view.Surface[]> listas) {
@@ -107,6 +111,42 @@ public final class Escena {
         requestRender();
     }
     private volatile Runnable alDibujar;
+
+    // ---- cómo vienen acomodadas las cámaras ----
+    private Orden.Juez juez;
+    private long miro;
+    private int miradas, fboMira, texMira;
+    private static final int MW = 160, MH = 360;
+    private final ByteBuffer copiaMira = ByteBuffer.allocateDirect(MW * MH * 4);
+
+    /** Cada tanto se saca una copia chica de la imagen tal como llega y se mira si son filas o columnas. */
+    private void mirarOrden(long t) {
+        if (juez == null || ultimo == 0 || t - miro < (miradas < 8 ? 250 : 5000)) return;
+        miro = t; miradas++;
+        int[] n = new int[1];
+        if (fboMira == 0) {
+            GLES30.glGenTextures(1, n, 0); texMira = n[0];
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texMira);
+            GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, MW, MH, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null);
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST);
+            GLES30.glGenFramebuffers(1, n, 0); fboMira = n[0];
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboMira);
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, texMira, 0);
+        }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboMira);
+        GLES30.glViewport(0, 0, MW, MH);
+        GLES30.glDisable(GLES30.GL_SCISSOR_TEST); GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST);
+        rect(-1, -1, 1, 1, 0, 0, 1, 1, 1);
+        float ap = aparece; aparece = 1; Orden.Juez z = juez; juez = null;   // sin traducir: como llega
+        usarCamara(0, NADA, 1, 0); enviar();
+        aparece = ap; juez = z;
+        copiaMira.clear();
+        GLES30.glReadPixels(0, 0, MW, MH, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, copiaMira);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        byte[] g = new byte[MW * MH];
+        for (int i = 0; i < g.length; i++) g[i] = (byte) (((copiaMira.get(i * 4) & 255) * 30 + (copiaMira.get(i * 4 + 1) & 255) * 59 + (copiaMira.get(i * 4 + 2) & 255) * 11) / 100);
+        juez.opina(Orden.mirar(g, MW, MH));
+    }
 
     private void recibirVideos(long t) {
         boolean todos = true;
@@ -141,7 +181,7 @@ public final class Escena {
     void auto(Auto a) { auto = a; requestRender(); }
     void ver(int v, boolean completa) { vista = v; entera = completa; orbita = sube = 0; requestRender(); }
     void ajustes(Ajuste a) {
-        aveDerecha = a.si("ave_derecha"); espejo = a.si("espejo"); completa = a.si("completa"); guiasDel = a.si("guias_del"); guiasTra = a.si("guias_tra"); invertir = a.si("guias_invertir"); regla = a.si("regla");
+        aveDerecha = a.si("ave_derecha"); if (juez == null) juez = new Orden.Juez(a, "orden_pantalla"); espejo = a.si("espejo"); completa = a.si("completa"); guiasDel = a.si("guias_del"); guiasTra = a.si("guias_tra"); invertir = a.si("guias_invertir"); regla = a.si("regla");
         conCarro = a.si("carro");
         requestRender();
     }
@@ -172,13 +212,13 @@ public final class Escena {
     /** El contexto de dibujo es nuevo: se sube todo otra vez. */
     public void nuevoContexto() {
         Gl.nuevoContexto();
-        progC = Gl.programa(VC, FC); progL = Gl.programa(VL, FL);
+        progC = Gl.programa(VC, FC); progK = Gl.programa(VK, FK); progL = Gl.programa(VL, FL);
         carro.nuevoContexto();
         int[] n = new int[1];
         GLES30.glGenTextures(1, n, 0); texId = n[0];
         if (unida) { amarrada = true; unida = false; tex = null; }
         puesta = null; tazon = centro = piso = solo = null;
-        Arrays.fill(rueda, null);
+        Arrays.fill(rueda, null); fboMira = 0;
         preparar();
     }
 
@@ -238,6 +278,7 @@ public final class Escena {
                 vieja = false;
             }
         } catch (RuntimeException e) { if (!unida) { amarrada = true; tex = null; } Registro.falla("imagen de la cámara", e); }
+        mirarOrden(t);
         Foto f = pedida;
         if (f != null && ultimo != 0) { pedida = null; f.lista(copiar()); }
     }
@@ -404,14 +445,15 @@ public final class Escena {
     private void usarCamara(int k, float[] m, float luz, float negro) {
         int id = video == null ? texId : texVideo[video.length == 4 ? k : 0];
         float[] st = video == null ? this.st : video.length == 4 ? stCam[k] : stVideo[0];
-        GLES30.glUseProgram(progC);
+        int pr = video == null && juez != null && juez.vale() == Orden.COLUMNAS ? progK : progC;
+        GLES30.glUseProgram(pr);
         int lugar = video == null ? 0 : 2 + k;   // cada video en su propio lugar: turnarse uno solo mostraba siempre la misma cámara
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + lugar);
         GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, id);
-        GLES30.glUniform1i(Gl.u(progC, "s"), lugar);
-        GLES30.glUniformMatrix4fv(Gl.u(progC, "m"), 1, false, m, 0);
-        GLES30.glUniformMatrix4fv(Gl.u(progC, "st"), 1, false, st, 0);
-        GLES30.glUniform4f(Gl.u(progC, "g"), luz * aparece, luz * aparece, luz * aparece, negro);
+        GLES30.glUniform1i(Gl.u(pr, "s"), lugar);
+        GLES30.glUniformMatrix4fv(Gl.u(pr, "m"), 1, false, m, 0);
+        GLES30.glUniformMatrix4fv(Gl.u(pr, "st"), 1, false, st, 0);
+        GLES30.glUniform4f(Gl.u(pr, "g"), luz * aparece, luz * aparece, luz * aparece, negro);
     }
 
     /** Adelante y atrás primero; los costados encima, con su parte de mezcla en las esquinas. */

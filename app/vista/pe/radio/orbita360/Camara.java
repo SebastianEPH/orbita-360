@@ -63,7 +63,7 @@ final class Camara {
     private final Runnable cuadro = new Runnable() { public void run() {
         if (!quiere) return;
         h.postDelayed(this, 66);
-        if (foto.lastModified() != fecha) { Bitmap b = BitmapFactory.decodeFile(foto.getPath()); if (b != null) { imagen = b; fecha = foto.lastModified(); nv21 = null; } }
+        if (foto.lastModified() != fecha) { Bitmap b = BitmapFactory.decodeFile(foto.getPath()); if (b != null) { if (new File(foto.getParentFile(), "columnas").exists()) { Bitmap q = Bitmap.createBitmap(1280, 2880, Bitmap.Config.ARGB_8888); Canvas l = new Canvas(q); for (int k = 0; k < 4; k++) l.drawBitmap(b, new android.graphics.Rect(0, k * 720, 1280, (k + 1) * 720), new android.graphics.Rect(k * 320, 0, (k + 1) * 320, 2880), suave); b = q; } imagen = b; fecha = foto.lastModified(); nv21 = null; } }
         Servicio s = Servicio.yo;
         if (s != null && calibracion.lastModified() != fechaCal) { fechaCal = calibracion.lastModified(); try { Calibracion k = s.almacen.importar(calibracion); s.ui.post(() -> s.calibrar(k)); } catch (Exception e) { Log.w("Camara", "calibración", e); } }
         if (imagen == null) { if (viva || fecha == 0) { fecha = -1; viva = false; aviso.camara(false, "La cámara no respondió"); } return; }

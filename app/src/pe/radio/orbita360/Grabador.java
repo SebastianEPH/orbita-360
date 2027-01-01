@@ -38,6 +38,9 @@ final class Grabador {
     private final byte[][] cabecera = new byte[4][];
     private byte[] datos = new byte[1 << 18], filaU = new byte[2], filaV = new byte[2], filaUV = new byte[2], filaY = new byte[2];
     private int ancho, alto, calidad, fallas;
+    private final Orden.Juez juez;
+    private long miro;
+    private boolean muestra;
     private boolean quiere;
     private volatile boolean proteger;
     private long base = -1, ultimo = -1, cuadros, perdidos, copiaMs;
@@ -50,7 +53,7 @@ final class Grabador {
     private final Tramo[] en = new Tramo[4];
     private final Ts[] ts = new Ts[4];
 
-    Grabador(Almacen a, Ajuste aj, Aviso aviso) { almacen = a; this.aj = aj; this.aviso = aviso; hilo.start(); h = new Handler(hilo.getLooper()); for (int k = 0; k < 4; k++) libres[k] = new ArrayDeque<>(); }
+    Grabador(Almacen a, Ajuste aj, Aviso aviso) { almacen = a; this.aj = aj; this.aviso = aviso; juez = new Orden.Juez(aj, "orden_video"); hilo.start(); h = new Handler(hilo.getLooper()); for (int k = 0; k < 4; k++) libres[k] = new ArrayDeque<>(); }
 
     private final Runnable otraVez = this::preparar;
 
@@ -99,6 +102,14 @@ final class Grabador {
      * `yf`, `cf`: bytes por fila de la luz y del color; `cp`: bytes entre un color y el siguiente.
      */
     void cuadro(ByteBuffer y, int yf, ByteBuffer u, ByteBuffer v, int cf, int cp, int w, int al4, long us) {
+        long ya = SystemClock.elapsedRealtime();
+        if (ya - miro > 1500) {
+            miro = ya;
+            byte[] g = new byte[160 * 360];
+            for (int j = 0; j < 360; j++) for (int i = 0; i < 160; i++) g[j * 160 + i] = y.get(j * al4 / 360 * yf + i * w / 160);
+            juez.opina(Orden.mirar(g, 160, 360));
+            if (!muestra && ya - nacio > 6000) { muestra = true; guardarMuestra(y, yf, u, v, cf, cp, w, al4); }
+        }
         if (estado != Estado.GRABANDO || ultimo >= 0 && us - ultimo < CADA_MS * 1000L) return;
         int al = al4 / 4;
         try {
@@ -110,11 +121,42 @@ final class Grabador {
             if (nuevo == null || pts - nuevo.us >= aj.num("minutos") * 60000000L) tramo(pts);
             for (int k = 0; k < 4; k++) {
                 int i = libres[k].poll(), y0 = Calibracion.FRANJA[k] * al;
-                copiar(cod[k].getInputImage(i), y, yf, u, v, cf, cp, w, al, y0);
+                if (juez.vale() == Orden.COLUMNAS) { enderezar(y, yf, u, v, cf, cp, w, al, Calibracion.FRANJA[k]); copiar(cod[k].getInputImage(i), recta, w, rectaU, rectaV, w, 2, w, al, 0); }
+                else copiar(cod[k].getInputImage(i), y, yf, u, v, cf, cp, w, al, y0);
                 cod[k].queueInputBuffer(i, 0, w * al * 3 / 2, pts, 0);
             }
             cuadros++; copiaMs += SystemClock.elapsedRealtime() - t;
         } catch (Exception e) { romper(e); }
+    }
+
+    private final long nacio = SystemClock.elapsedRealtime();
+    private ByteBuffer recta, rectaU, rectaV;
+    private byte[] una = new byte[0], dos = new byte[0], tres = new byte[0];
+    /** Cámaras una al lado de otra: toma la columna `c` y la devuelve a su forma, de w × al. */
+    private void enderezar(ByteBuffer y, int yf, ByteBuffer u, ByteBuffer v, int cf, int cp, int w, int al, int c) {
+        if (recta == null) { byte[] b = new byte[w * al], q = new byte[w * al / 2]; recta = ByteBuffer.wrap(b); rectaU = ByteBuffer.wrap(q, 0, q.length - 1).slice(); rectaV = ByteBuffer.wrap(q, 1, q.length - 1).slice(); una = new byte[w]; dos = new byte[w]; tres = new byte[w]; }
+        byte[] d = recta.array(), q = rectaU.array();
+        int a = w / 4, m = a / 2;
+        for (int j = 0; j < al; j++) { y.position((j * 4 + 1) * yf + c * a); y.get(una, 0, a); for (int x = 0, o = j * w; x < w; x++) d[o + x] = una[x >> 2]; }
+        for (int j = 0; j < al / 2; j++) {
+            int p = (j * 4 + 1) * cf + c * m * cp, n = (m - 1) * cp + 1;
+            u.position(p); u.get(dos, 0, n); v.position(p); v.get(tres, 0, n);
+            for (int x = 0, o = j * w; x < w / 2; x++) { q[o + 2 * x] = dos[(x >> 2) * cp]; q[o + 2 * x + 1] = tres[(x >> 2) * cp]; }
+        }
+    }
+
+    /** Una imagen tal como la entrega la radio, para revisarla en la computadora. Una por encendido. */
+    private void guardarMuestra(ByteBuffer y, int yf, ByteBuffer u, ByteBuffer v, int cf, int cp, int w, int h) {
+        try {
+            File d = almacen.destino();
+            if (d == null) return;
+            byte[] n = new byte[w * h * 3 / 2];
+            for (int j = 0; j < h; j++) { y.position(j * yf); y.get(n, j * w, w); }
+            for (int j = 0; j < h / 2; j++) for (int i = 0; i < w / 2; i++) { int o = w * h + j * w + 2 * i; n[o] = v.get(j * cf + i * cp); n[o + 1] = u.get(j * cf + i * cp); }
+            File f = new File(d, "muestra_camaras.jpg");
+            try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { new android.graphics.YuvImage(n, android.graphics.ImageFormat.NV21, w, h, null).compressToJpeg(new android.graphics.Rect(0, 0, w, h), 85, o); }
+            Registro.anotar("muestra guardada · " + w + "×" + h + " · bytes por fila " + yf + "/" + cf + " · color cada " + cp);
+        } catch (Exception e) { Registro.falla("muestra", e); }
     }
 
     private void copiar(Image d, ByteBuffer y, int yf, ByteBuffer u, ByteBuffer v, int cf, int cp, int w, int al, int y0) {

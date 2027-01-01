@@ -83,6 +83,15 @@ public final class Registro {
                 anotar("cámara " + id + " · sensor " + k.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) + " de " + k.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
                         + " · tamaños " + (s == null ? "?" : Arrays.toString(s.getOutputSizes(android.graphics.SurfaceTexture.class))));
             }
+            StringBuilder b = new StringBuilder();
+            for (String n : new String[]{"channel", "mode", "channel.quickcar", "mode.quickcar"}) b.append(" · ").append(n).append('=').append(ajuste("persist.vendor.sensor.front." + n));
+            anotar("ajustes de la cámara" + b + " · señal=" + ajuste("sys.front.signal"));
         } catch (Throwable e) { falla("lista de cámaras", e); }
+    }
+
+    /** Un ajuste del sistema; vacío si no existe o si la radio no lo deja leer. */
+    private static String ajuste(String n) throws Exception {
+        Process p = new ProcessBuilder("getprop", n).redirectErrorStream(true).start();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) { String l = r.readLine(); return l == null ? "" : l; } finally { p.destroy(); }
     }
 }

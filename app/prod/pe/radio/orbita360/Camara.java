@@ -41,7 +41,7 @@ final class Camara {
         this.pantalla = pantalla; this.g = g; this.aviso = aviso;
         hilo.start(); h = new Handler(hilo.getLooper());
         try {
-            lector = ImageReader.newInstance(Calibracion.W, ALTO, ImageFormat.YUV_420_888, 3);
+            lector = ImageReader.newInstance(Calibracion.W, ALTO, ImageFormat.YUV_420_888, 2);
             lector.setOnImageAvailableListener(l -> {
                 try (Image i = l.acquireLatestImage()) {
                     if (i == null) return;
@@ -96,10 +96,11 @@ final class Camara {
     private void pedir() {
         if (ses == null) return;
         try {
-            boolean video = grabando && lector != null;
-            if (!visible && !video) { ses.stopRepeating(); return; }
+            // las dos salidas siempre a la vez y desde el primer cuadro, como la app original
+            boolean video = lector != null;
+            if (!visible && !(grabando && video)) { ses.stopRepeating(); return; }
             CaptureRequest.Builder b = cam.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-            if (visible) b.addTarget(pantalla);
+            b.addTarget(pantalla);
             if (video) b.addTarget(lector.getSurface());
             b.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO);
             ses.setRepeatingRequest(b.build(), null, h);

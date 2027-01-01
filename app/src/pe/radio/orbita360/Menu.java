@@ -173,6 +173,7 @@ public final class Menu extends Activity {
         elegir("Calidad", null, "calidad", new int[]{5, 8, 12}, new String[]{"Normal, 2,2 GB por hora", "Alta, 3,6 GB por hora", "Máxima, 5,4 GB por hora"});
         elegir("Proteger el video si hay un golpe", "Solo si la radio tiene sensor de movimiento", "golpes", new int[]{0, 1, 2, 3}, new String[]{"No", "Golpe fuerte", "Golpe medio", "Golpe suave"});
         titulo("Radio");
+        elegir("Cómo llegan las cámaras", "Solo si la imagen sale estirada en franjas", "orden_camaras", new int[]{0, 1, 2}, new String[]{"Automático", "Una debajo de otra", "Una al lado de otra"});
         elegir("Esperar al encender el carro", "Tiempo antes de abrir la cámara", "espera_camara", new int[]{0, 3, 6, 10}, new String[]{"Nada", "3 segundos", "6 segundos", "10 segundos"});
         boolean cam = checkSelfPermission("android.permission.CAMERA") == PackageManager.PERMISSION_GRANTED, enc = Settings.canDrawOverlays(this);
         accion("Permiso de cámara", cam ? "Concedido" : "Falta: toca para darlo", () -> { if (!cam) requestPermissions(new String[]{"android.permission.CAMERA"}, 1); });
