@@ -252,8 +252,6 @@ public final class Servicio extends Service implements SensorEventListener {
         ajustarReglas();
         Reglas.Regla antes = reglas.actual();
         Reglas.Decision d = reglas.mirar(comoVa());
-        int cerrar = aj.num("cerrar_desde");
-        if (cerrar > 0 && auto.velocidad > cerrar && pantalla != null && d.regla != Reglas.Regla.REVERSA) { pantalla.alFondo(); return; }
         if (!d.cambio) return;
         Registro.anotar("regla " + d.regla + " · " + d.porque + (d.porque.startsWith("Terminó la maniobra") ? " · velocidad máxima durante la maniobra: " + Math.round(reglas.maxima) + " km/h" : ""));
         ui.removeCallbacks(alFondo);

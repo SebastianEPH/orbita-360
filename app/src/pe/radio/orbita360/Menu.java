@@ -166,7 +166,7 @@ public final class Menu extends Activity {
         elegir("Direccionales: solo por debajo de", null, "abrir_hasta", new int[]{0, 10, 15, 20, 30, 40, 60}, new String[]{"Cualquier velocidad", "10 km/h", "15 km/h", "20 km/h", "30 km/h", "40 km/h", "60 km/h"});
         si("Al ir despacio", "Con la palanca en D: para estacionarse, pasar por lugares estrechos o el tráfico. Si la quitas, no vuelve a salir hasta pasar la velocidad de más abajo", "abrir_lento");
         elegir("Ir despacio: abrir por debajo de", null, "lento_abre", new int[]{5, 7, 10, 15}, new String[]{"5 km/h", "7 km/h", "10 km/h", "15 km/h"});
-        elegir("Ir despacio: cerrar al pasar de", null, "lento_cierra", new int[]{15, 20, 25, 30, 40}, new String[]{"15 km/h", "20 km/h", "25 km/h", "30 km/h", "40 km/h"});
+        elegir("Cerrar al pasar de", "En D. También si la abriste tú", "lento_cierra", new int[]{15, 20, 25, 30, 40}, new String[]{"15 km/h", "20 km/h", "25 km/h", "30 km/h", "40 km/h"});
         elegir("Si la quitas, volver a activarla al pasar de", null, "lento_rearma", new int[]{25, 30, 40, 50, 60}, new String[]{"25 km/h", "30 km/h", "40 km/h", "50 km/h", "60 km/h"});
         si("Con las luces de emergencia", "Muestra la cámara de atrás", "abrir_emergencia");
         si("Al abrir una puerta", null, "abrir_puerta");
@@ -174,7 +174,6 @@ public final class Menu extends Activity {
         titulo("Cerrar la cámara sola");
         elegir("Después de la reversa", "Solo si no hay adaptador OBD2: con él, manda la maniobra", "espera_reversa", new int[]{0, 3, 5, 10, 20}, new String[]{"Al instante", "3 segundos", "5 segundos", "10 segundos", "20 segundos"});
         elegir("Después de la direccional", null, "espera_direccional", new int[]{0, 3, 5, 10}, new String[]{"Al instante", "3 segundos", "5 segundos", "10 segundos"});
-        elegir("Al pasar de", null, "cerrar_desde", new int[]{0, 20, 30, 40, 60}, new String[]{"Nunca", "20 km/h", "30 km/h", "40 km/h", "60 km/h"});
         elegir("Si nadie la toca", null, "permanencia", new int[]{0, 1, 5, 10}, new String[]{"Queda abierta", "1 minuto", "5 minutos", "10 minutos"});
         titulo("Grabación");
         si("Grabar siempre", "Un video por cámara, los cuatro a la vez · " + al.espacio(), "grabar");

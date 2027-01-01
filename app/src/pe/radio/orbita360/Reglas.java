@@ -13,6 +13,7 @@ package pe.radio.orbita360;
  *   6. MANIOBRA     después de una reversa, hasta terminarla  → en D mira adelante; en N o P no cambia nada
  *   7. DESPACIO     en D, muy lento (tráfico, sitios angostos)→ mira adelante
  *   8. NADA                                                   → se cierra; se queda el inicio
+ * Abierta a mano también se va al pasar de 25 km/h en D (pedido del dueño: manejando no la va a estar quitando). Si se abre ya andando más rápido, se queda, hasta que baje y vuelva a pasarlos.
  *
  * LA MANIOBRA (salir de la cochera, estacionarse): empieza con la primera reversa y aguanta todos los cambios de palanca que hagan falta. Termina cuando:
  *   - la palanca está en P y el freno de mano está puesto, o
@@ -78,6 +79,7 @@ final class Reglas {
     private boolean maniobra, despacio, quitada;
     /** Con la direccional puesta: va lo bastante lento. Si se pasó, vuelve recién 5 km/h más abajo, para que no aparezca y desaparezca en el borde. */
     private boolean lento, doblando;
+    private float velocidadAntes;
     /** En la mirada anterior estaba en N con el freno de mano suelto. */
     private boolean neutroSuelto;
     private Regla callada;
@@ -118,6 +120,9 @@ final class Reglas {
         else if (c.velocidad <= n.direccionalHasta - 5) lento = true;
         doblando = dobla;
 
+        boolean sale = avanza && c.sabeVelocidad && velocidadAntes <= n.despacioCierra && c.velocidad > n.despacioCierra;
+        if (c.sabeVelocidad) velocidadAntes = c.velocidad;
+
         // ---- cuál manda ----
         Decision d = new Decision();
         if (r) poner(d, n.reversa ? Regla.REVERSA : Regla.NADA, Vistas.ATRAS, "Palanca en R");
@@ -135,6 +140,7 @@ final class Reglas {
             d.cerrarSiempre = fin != null && sabe || ultima.regla == Regla.DESPACIO;
             d.cerrarEn = fin != null && sabe ? 600 : fin != null || ultima.regla == Regla.REVERSA ? n.esperaReversa * 1000 + 300 : ultima.regla == Regla.DIRECCIONAL ? n.esperaDireccional * 1000 + 300 : 300;
         }
+        if (sale && d.regla == Regla.NADA) { d.cambio = d.cerrarSiempre = true; d.cerrarEn = 300; d.porque = "Pasó de " + n.despacioCierra + " km/h"; }
         ultima = d;
         return d;
     }

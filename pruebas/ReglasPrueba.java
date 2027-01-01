@@ -92,6 +92,15 @@ public final class ReglasPrueba {
         carro("P", true, 0); es("termina", false, 0);
         carro("D", false, 31); carro("D", false, 4); es("pasó de 30 y bajó: vuelve por despacio", true, AD);
 
+        nuevo("Abierta a mano");
+        abierta = true; vista = Vistas.LIBRE; es("la abre en P", true, Vistas.LIBRE);
+        c.puerta = true; carro("P", false, 0); c.puerta = false; es("abre una puerta: sigue", true, Vistas.LIBRE);
+        r.n.despacio = false; carro("D", false, 20); es("sale a 20", true, Vistas.LIBRE);
+        carro("D", false, 26); es("pasa de 25: se va al inicio", false, 0);
+        abierta = true; carro("D", false, 40); es("la abre a 40: se queda", true, Vistas.LIBRE);
+        carro("D", false, 24); es("baja a 24", true, Vistas.LIBRE);
+        carro("D", false, 27); es("vuelve a pasar de 25: se va", false, 0);
+
         nuevo("Sin adaptador OBD2: la radio solo avisa la reversa");
         c.frenoMano = null; c.sabeVelocidad = false;
         c.marcha = ""; ve(); es("sin datos", false, 0);
