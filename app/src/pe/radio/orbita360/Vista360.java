@@ -152,6 +152,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         if (sesion != null) sesion.terminar();
         for (Runnable x : new Runnable[]{conectar, finVuelta, reloj, alFondoQuieta}) removeCallbacks(x);
         dando = false;
+        if (quitada) barra.abrir(false);
         if (quitada && sitio != null) { sitio = null; boton = Vistas.ADELANTE; }   // la próxima vez empieza de nuevo
         if (unido != null) { if (quitada) unido.desconectar(this); else unido.pausar(this); if (unido.imagen != null) unido.imagen.setOnFrameAvailableListener(null); }
         revisar();
@@ -190,19 +191,21 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         boton = b; entera = false;
         mostrar();
     }
-    @Override public void escondida(boolean si) { palanca.setTranslationY(si ? 0 : -px(92)); if (pie != null) pie.setTranslationY(si ? 0 : -px(92)); }
-    /** Algo propio de quien la aloja, abajo a la izquierda: desde ahí se abre la barra, en lugar del botón redondo. */
-    public void pie(View v, int ancho, int alto) {
-        pie = v; barra.sinCirculo = true;
-        LayoutParams l = new LayoutParams(ancho, alto, Gravity.BOTTOM | Gravity.START); l.setMargins(px(16), 0, 0, px(16));
-        addView(v, l);
+    /** Con la barra abierta se quitan la palanca y la fila de testigos; al cerrarla vuelven (pedido del dueño). */
+    @Override public void escondida(boolean si) { palanca.setAlpha(si ? 1 : 0); if (pie != null) pie.setVisibility(si ? VISIBLE : INVISIBLE); }
+    /** La fila de abajo a la izquierda es de quien la aloja y va encima de esta vista: desde ahí se abre la barra, en lugar del botón redondo. */
+    public void pie(View v) { pie = v; barra.sinCirculo = true; }
+    public void alternarBarra() {
+        if (prueba != null) prueba.cortar();
+        Servicio s = Servicio.yo; if (s != null) s.tocada();
+        quieta();
+        barra.abrir(!barra.abierta());
     }
-    public void alternarBarra() { barra.abrir(!barra.abierta()); }
     @Override public void menu() { casa.alMenu(); act.startActivity(new Intent(act, Menu.class)); }
 
     /** Tocar la vista de arriba elige la cámara de ese lado; tocar el carro vuelve al launcher (o a la app de antes, si va instalada sola). */
     private void tocar(float x, float y) {
-        if (!barraAbre(x, y)) barra.abrir(true);
+        if (!barraAbre(x, y)) barra.abrir(!barra.abierta());   // tocar la imagen la abre, y si está abierta la quita
     }
     private boolean barraAbre(float x, float y) {
         int v = vista(); float a = getWidth() / 3f;
