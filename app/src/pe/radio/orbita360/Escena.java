@@ -26,7 +26,7 @@ import javax.microedition.khronos.opengles.GL10;
  * calibración; después, cada cuadro solo dibuja mallas ya listas.
  */
 final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
-    private static final float PLANO = 2.2f, LEJOS = 2.6f;
+    private static final float PLANO = 2.2f, LEJOS = 2.6f, BORDE = .14f;
     private static final String VC = "#version 100\nprecision highp float;attribute vec3 p;attribute vec3 q;uniform mat4 m,st;varying vec3 t;"
             + "void main(){t=vec3((st*vec4(q.x,1.-q.y,0.,1.)).xy,q.z);gl_Position=m*vec4(p,1.);}";
     private static final String FC = "#version 100\n#extension GL_OES_EGL_image_external : require\nprecision mediump float;varying highp vec3 t;uniform samplerExternalOES s;uniform vec4 g;"
@@ -57,7 +57,7 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
     private int progC, progL, ancho = 1, alto = 1, fbo;
     private final int[] tintas = new int[2];
     private boolean suave = true;
-    private Gl.Malla[] tazon, piso, solo;
+    private Gl.Malla[] tazon, centro, piso, solo;
     private final Gl.Malla cuadro = new Gl.Malla(), trazo = new Gl.Malla();
     private final float[] P = new float[16], V = new float[16], PV = new float[16];
     private final float[] ojo = {0, -6.6f, 3.8f}, mira = {0, 1, .3f}, ojo0 = new float[3], mira0 = new float[3], ojo1 = new float[3], mira1 = new float[3];
@@ -130,7 +130,7 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
         GLES30.glGetIntegerv(GLES30.GL_SAMPLES, n, 0);
         suave = n[0] > 1; fbo = 0;
         GLES30.glGenTextures(1, n, 0); texId = n[0];
-        unida = false; puesta = null; tazon = piso = solo = null;
+        unida = false; puesta = null; tazon = centro = piso = solo = null;
         cuadro.olvidar(); trazo.olvidar();
         Log.i("Escena", GLES30.glGetString(GLES30.GL_RENDERER) + " · suavizado " + (suave ? "de pantalla" : "propio"));
     }
@@ -239,11 +239,24 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
     /** Cuánto pone cada cámara en un punto del piso: una sola en los costados y mezcla en diagonal en las cuatro esquinas. */
     private static void pesos(Calibracion c, float x, float y, float[] w) {
         float a = Math.abs(x) - c.ancho / 2, b = Math.abs(y) - c.largo / 2, f;
-        if (a <= 0) f = 1; else if (b <= 0) f = 0;
-        else { float k = ((float) Math.toDegrees(Math.atan2(b, a)) - 34) / 22; k = Math.max(0, Math.min(1, k)); f = k * k * (3 - 2 * k); }
+        boolean debajo = a <= 0 && b <= 0;
+        if (!debajo && a <= 0) f = 1; else if (!debajo && b <= 0) f = 0;
+        else { float k = ((float) Math.toDegrees(debajo ? Math.atan2(-a, -b) : Math.atan2(b, a)) - 34) / 22; k = Math.max(0, Math.min(1, k)); f = k * k * (3 - 2 * k); }
         Arrays.fill(w, 0);
         w[y >= 0 ? Calibracion.DEL : Calibracion.TRA] = .004f + f;
         w[x < 0 ? Calibracion.IZQ : Calibracion.DER] = .004f + 1 - f;
+    }
+
+    /**
+     * Debajo del carro ninguna cámara ve: ahí se continúa el piso de afuera, como reflejado en el borde, para que no quede un corte.
+     * Es un relleno, no lo que hay debajo. Deja en `m` el punto del piso que se copia para la cámara `k`.
+     */
+    private static void relleno(Calibracion c, int k, float x, float y, float[] m) {
+        float a = Math.abs(x) - c.ancho / 2, b = Math.abs(y) - c.largo / 2;
+        m[0] = x; m[1] = y;
+        if (a >= BORDE || b >= BORDE) return;
+        if (k == Calibracion.DEL || k == Calibracion.TRA) m[1] = Math.copySign(c.largo / 2 + b + 2 * (BORDE - b) * Math.min(1, (BORDE - a) / BORDE), k == Calibracion.DEL ? 1 : -1);
+        else m[0] = Math.copySign(c.ancho / 2 + a + 2 * (BORDE - a) * Math.min(1, (BORDE - b) / BORDE), k == Calibracion.DER ? 1 : -1);
     }
 
     private void mallas(Calibracion c) {
@@ -263,10 +276,11 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
         }
         float[] xyz = new float[vueltas * (pasos + 1) * 3];
         for (int j = 0; j <= pasos; j++) {
-            float d = -.25f + (PLANO + LEJOS + .25f) * j / pasos, z = d > PLANO ? (d - PLANO) * (d - PLANO) * .6f : 0;
+            float d = (PLANO + LEJOS) * j / pasos, z = d > PLANO ? (d - PLANO) * (d - PLANO) * .6f : 0;
             for (int i = 0; i < vueltas; i++) { int p = (j * vueltas + i) * 3; xyz[p] = r[i][0] + r[i][2] * d; xyz[p + 1] = r[i][1] + r[i][3] * d; xyz[p + 2] = z; }
         }
         tazon = porCamara(c, xyz, vueltas, pasos + 1, true, true);
+        centro = porCamara(c, reja(-mx, -my, mx, my, 40, 90), 40, 90, false, true);
         piso = porCamara(c, reja(-3.4f, -5.9f, 3.4f, 5.9f, 86, 148), 86, 148, false, true);
         solo = porCamara(c, reja(-4.2f, -6.4f, 4.2f, 6.4f, 106, 160), 106, 160, false, false);
         Log.i("Escena", "calibración " + c.origen + " lista en " + (SystemClock.uptimeMillis() - t) + " ms");
@@ -282,11 +296,11 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
     private Gl.Malla[] porCamara(Calibracion c, float[] xyz, int nx, int ny, boolean cierra, boolean mezcla) {
         Gl.Malla[] m = new Gl.Malla[4];
         int n = nx * ny;
-        float[] foto = new float[n * 4 * 3], w = new float[4];
+        float[] foto = new float[n * 4 * 3], w = new float[4], lugar = new float[2];
         for (int i = 0; i < n; i++) {
             float x = xyz[i * 3], y = xyz[i * 3 + 1], z = xyz[i * 3 + 2], s = 0;
             if (mezcla) pesos(c, x, y, w); else Arrays.fill(w, 1);
-            for (int k = 0; k < 4; k++) { c.punto(k, x, y, z, o); w[k] *= o[2]; s += w[k]; int p = (i * 4 + k) * 3; foto[p] = Calibracion.s(o[0]); foto[p + 1] = Calibracion.t(k, o[1]); foto[p + 2] = w[k]; }
+            for (int k = 0; k < 4; k++) { if (mezcla) relleno(c, k, x, y, lugar); else { lugar[0] = x; lugar[1] = y; } c.punto(k, lugar[0], lugar[1], z, o); w[k] *= o[2]; s += w[k]; int p = (i * 4 + k) * 3; foto[p] = Calibracion.s(o[0]); foto[p + 1] = Calibracion.t(k, o[1]); foto[p + 2] = w[k]; }
             if (mezcla && s > 0) for (int k = 0; k < 4; k++) foto[(i * 4 + k) * 3 + 2] = foto[(i * 4 + k) * 3 + 2] / s;
         }
         float[] v = new float[n * 6];
@@ -382,7 +396,6 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
         Matrix.setLookAtM(V, 0, 0, 0, 20, 0, 0, 0, girada ? -1 : 0, girada ? 0 : 1, 0);
         Matrix.multiplyMM(PV, 0, P, 0, V, 0);
         unir(piso, PV);
-        sombra(c, PV);
         radares(c, PV);
         guiasPiso(c, PV, .035f);
         ponerCarro(0, 0, 20);
@@ -392,15 +405,6 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
         if (!conCarro) return;
         GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT);
         carro.dibujar(PV, x, y, z);
-    }
-
-    private void sombra(Calibracion c, float[] m) {
-        float x = c.ancho / 2 + .02f, y = c.largo / 2 + .02f, b = .16f;
-        vaciar();
-        int a = pt(-x, -y, 0, 1), d = pt(x, -y, 0, 1), e = pt(x, y, 0, 1), f = pt(-x, y, 0, 1);
-        int a1 = pt(-x - b, -y - b, 0, 0), d1 = pt(x + b, -y - b, 0, 0), e1 = pt(x + b, y + b, 0, 0), f1 = pt(-x - b, y + b, 0, 0);
-        cara(a, d, e, f); cara(a1, d1, d, a); cara(d1, e1, e, d); cara(e1, f1, f, e); cara(f1, a1, a, f);
-        mezclar(); pintar(m, 0, 0, 0, 1);
     }
 
     // ---- 3D ----
@@ -440,8 +444,8 @@ final class Escena extends GLSurfaceView implements GLSurfaceView.Renderer {
         Matrix.frustumM(P, 0, -w, w, -h, h, n, 50);
         Matrix.setLookAtM(V, 0, x, y, z, mx, my, mira[2], 0, 0, 1);
         Matrix.multiplyMM(PV, 0, P, 0, V, 0);
+        unir(centro, PV);
         unir(tazon, PV);
-        sombra(c, PV);
         radares(c, PV);
         guiasPiso(c, PV, .03f);
         ponerCarro(x, y, z);

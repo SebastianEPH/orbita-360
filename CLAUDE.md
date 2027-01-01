@@ -22,6 +22,7 @@ App de cámara 360 propia para la autorradio del dueño (NWD K4811, Unisoc UIS85
 - **Mundo**: metros, centro del carro en el piso, x derecha, y adelante, z arriba. El carro 3D usa x adelante, y arriba, z derecha.
 - **Imagen de la radio**: una sola de 1280×2880, apiladas trasera, izquierda, derecha, delantera (`Calibracion.FRANJA`). Cámara con id `1`, la misma que abre la original.
 - **Unión**: al cargar la calibración se calcula una vez, para cada punto de la malla, su lugar en la foto y cuánto pone cada cámara (mezcla en diagonal en las esquinas). Cada cuadro solo dibuja.
+- **Debajo del carro** (pedido del dueño): nada de rectángulo negro ni sombra. `Escena.relleno` continúa el piso de afuera reflejándolo en el borde; es un relleno, no lo que hay debajo.
 - **calibracion.json** lo genera `auto/orbita.py` en `../config-360-rav4` a partir de los 32 puntos. La app no recalcula nada: así lo que se ve al calibrar es lo que se ve en la radio.
 - **Avisos del carro**: `com.percherry.roundadas.LOOK_AROUND_360_CAN[_DataEvent]` con textos JSON (`gear_box`, `light`, `double_flash`, `speed`, `steering_wheel`, `door`, `radar`) y `com.nwd.action.ACTION_MCU_STATE_CHANGE` (contacto). Sacados del APK original.
 - **Iconos**: se leen del APK original instalado en la radio (`getResourcesForApplication`); si no está, `Iconos` los dibuja. No copiar los originales aquí.
