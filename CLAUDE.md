@@ -18,6 +18,11 @@ App de cámara 360 propia para la autorradio del dueño (NWD K4811, Unisoc UIS85
 | `auto3d` | Exportador del carro (copia del de `rav4-launcher`): `rav4-model` → `app/assets/carro.bin` |
 | `vista` | Página con la app en vivo y los botones del carro |
 
+## Dos formas de usarla
+- **Dentro de Órbita Lite** (`../rav4-launcher`), que es como la usa el dueño: el launcher compila este código y dibuja `Escena` en su propia pantalla 3D, con su carro (`Escena.Coche`) y encima `Vista360`.
+- **Sola**: `Principal` + `EscenaVista` + `Carro`. Los cambios de `Escena`, `Vista360` y `Servicio` afectan a las dos: probar las dos.
+- `Registro` guarda registro.txt para revisar lo que pasa en la radio.
+
 ## Cómo funciona
 - **Mundo**: metros, centro del carro en el piso, x derecha, y adelante, z arriba. El carro 3D usa x adelante, y arriba, z derecha.
 - **Imagen de la radio**: una sola de 1280×2880, apiladas trasera, izquierda, derecha, delantera (`Calibracion.FRANJA`). Cámara con id `1`, la misma que abre la original.
