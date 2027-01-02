@@ -35,7 +35,16 @@ final class Camara {
     private long fecha;
     private boolean quiere, visible, grabando, viva;
 
-    Camara(Context c, Surface pantalla, Grabador g, Aviso aviso) {
+    private final Tipo tipo;
+    private volatile int mira;
+    volatile int recibe = -1;
+    private long lista;
+
+    /** Como la radio: cambiar de cámara en 1080p tarda un rato y mientras tanto no llega nada. */
+    void mirar(int c) { h.post(() -> { if (c == mira) return; recibe = -1; mira = c; viva = false; lista = android.os.SystemClock.uptimeMillis() + 700; }); }
+
+    Camara(Context c, Tipo tipo, int mira, Surface pantalla, Grabador g, Aviso aviso) {
+        this.tipo = tipo; this.mira = mira;
         this.pantalla = pantalla; this.g = g; this.aviso = aviso;
         foto = new File(c.getExternalFilesDir(null), "vista/camaras.png"); calibracion = new File(c.getExternalFilesDir(null), "calibracion.json"); fechaCal = calibracion.lastModified();
         hilo.start(); h = new Handler(hilo.getLooper());
@@ -68,15 +77,17 @@ final class Camara {
         Servicio s = Servicio.yo;
         if (s != null && calibracion.lastModified() != fechaCal) { fechaCal = calibracion.lastModified(); try { Calibracion k = s.almacen.importar(calibracion); s.ui.post(() -> s.calibrar(k)); } catch (Exception e) { Log.w("Camara", "calibración", e); } }
         if (imagen == null) { if (viva || fecha == 0) { fecha = -1; viva = false; aviso.camara(false, "La cámara no respondió"); } return; }
-        if (!viva) { viva = true; aviso.camara(true, null); }
-        if (visible) pintar(pantalla, Calibracion.W, Calibracion.H * 4);
+        if (android.os.SystemClock.uptimeMillis() < lista) return;
+        if (!viva) { viva = true; recibe = mira; aviso.camara(true, null); }
+        if (visible) pintar(pantalla, tipo.ancho, tipo.alto);
     } };
 
     private void pintar(Surface s, int w, int al) {
         if (s == null || !s.isValid()) return;
         try {
             Canvas c = s.lockCanvas(null);   // no lockHardwareCanvas: ese usa el hilo que dibuja toda la interfaz, y si la imagen no se consume lo deja trabado (pantalla en negro)
-            c.drawBitmap(imagen, null, new RectF(0, 0, w > 0 ? w : c.getWidth(), al > 0 ? al : c.getHeight()), suave);
+            int alto = imagen.getHeight() / 4, y = Calibracion.FRANJA[mira] * alto;
+            c.drawBitmap(imagen, tipo.juntas ? null : new android.graphics.Rect(0, y, imagen.getWidth(), y + alto), new RectF(0, 0, w > 0 ? w : c.getWidth(), al > 0 ? al : c.getHeight()), suave);
             s.unlockCanvasAndPost(c);
         } catch (RuntimeException e) { Log.w("Camara", "cuadro", e); }
     }

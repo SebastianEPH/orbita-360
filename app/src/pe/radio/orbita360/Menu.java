@@ -154,7 +154,18 @@ public final class Menu extends Activity {
         si("Línea del ancho del carro", "En las vistas de las llantas", "regla");
     }
 
+    private void tipoDeCamara() {
+        TextView x = texto(Tipo.de(aj).juntas ? "720p, con 360  ▾" : "1080p, sin 360  ▾", 19, AZUL);
+        fila("Tipo de cámara", "En uso: " + Tipo.NOMBRE[Tipo.de(aj).cual] + ". La radio no lo detecta sola: tiene que ser el de las cámaras conectadas", x).setOnClickListener(q -> new Cuadro(this).elegir("Tipo de cámara", Tipo.NOMBRE, Tipo.de(aj).cual, i -> {
+            Runnable poner = () -> { aj.poner("tipo_camara", i); Servicio s = Servicio.yo; if (s != null) s.cambiarTipo(); abrir(pagina); };
+            if (new Tipo(i).juntas || !Tipo.de(aj).juntas) poner.run();
+            else new Cuadro(this).aviso("En 1080p no hay 360", "La radio recibe las cámaras de 1080p de a una. Podrás ver adelante, atrás, izquierda o derecha, pero no la vista desde arriba, el 3D, las llantas ni la grabación.\n\nElígelo solo si las cámaras conectadas son de 1080p: con las de 720p no se vería nada.", "Usar 1080p", poner, "Cancelar");
+        }));
+    }
+
     private void ajustes() {
+        titulo("Cámaras conectadas");
+        tipoDeCamara();
         if (Informe.lanzador != null) {   // solo dentro del launcher: sola, la app no tiene un carro antes de la cámara
             titulo("Al tocar el carro");
             elegir("Cómo se abre la cámara", "Si la abre el carro, por ejemplo en reversa, siempre va directo a la cámara que toca", "al_tocar", new int[]{1, 0}, new String[]{"El carro se queda y aparece el lugar en 3D", "El carro gira y se va al costado"});

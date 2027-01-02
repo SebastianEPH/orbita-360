@@ -47,6 +47,14 @@ final class ModoSensor {
         return false;
     }
 
+    /** Antes de abrir la cámara: si ya está puesto no hace nada. La app de fábrica puede haberlo cambiado al arrancar. */
+    static void asegurar(Context c, String canal, String modo) {
+        String antes = actual();
+        if (antes.equals(canal + " · " + modo)) return;
+        boolean ok = poner(c, canal, modo);
+        Registro.anotar("modo de las cámaras: " + antes + " → " + canal + " · " + modo + (ok ? "" : " (la radio NO lo cambió)"));
+    }
+
     /** Vuelve a dejarlo como estaba. Si no se pudo, queda pendiente para el próximo arranque. */
     static boolean restaurar(Context c) {
         if (!pendiente(c)) return true;

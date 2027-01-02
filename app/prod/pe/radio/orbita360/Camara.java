@@ -19,7 +19,6 @@ import java.util.Collections;
 final class Camara {
     /** La misma que abre la app original. */
     private static final String ID = "1";
-    private static final int ALTO = Calibracion.H * 4;
     static final boolean GRABA = true;
     static final String CODIFICADOR = null;   // el de la radio
     static final String DECODIFICADOR = null;
@@ -37,12 +36,19 @@ final class Camara {
     private CameraCaptureSession ses;
     private boolean quiere, abriendo, visible, grabando;
 
-    Camara(Context c, Surface pantalla, Grabador g, Aviso aviso) {
+    private final Tipo tipo;
+    private volatile int mira;
+    /** De qué cámara es la imagen que llega (solo en 1080p); -1 = de ninguna todavía. */
+    volatile int recibe = -1;
+    private int abierta;
+
+    Camara(Context c, Tipo tipo, int mira, Surface pantalla, Grabador g, Aviso aviso) {
         ctx = c; cm = (CameraManager) c.getSystemService(Context.CAMERA_SERVICE);
+        this.tipo = tipo; this.mira = mira;
         this.pantalla = pantalla; this.g = g; this.aviso = aviso;
         hilo.start(); h = new Handler(hilo.getLooper());
         try {
-            lector = ImageReader.newInstance(Calibracion.W, ALTO, ImageFormat.YUV_420_888, 2);
+            lector = ImageReader.newInstance(tipo.ancho, tipo.alto, ImageFormat.YUV_420_888, 2);
             lector.setOnImageAvailableListener(l -> {
                 try (Image i = l.acquireLatestImage()) {
                     if (i == null) return;
@@ -58,6 +64,8 @@ final class Camara {
     void terminar() { h.post(() -> { quiere = false; soltar(); if (lector != null) lector.close(); hilo.quitSafely(); }); }
     /** La pantalla solo recibe cuadros mientras se ve; el video, mientras se graba. */
     void mostrar(boolean si) { h.post(() -> { visible = si; pedir(); }); }
+    /** Solo en 1080p: otra de las cuatro. Hay que cerrar y abrir: el controlador lee la entrada al abrir. */
+    void mirar(int c) { h.post(() -> { if (c == mira && cam != null) return; recibe = -1; mira = c; if (!quiere || cam == null && !abriendo) return; soltar(); abriendo = true; h.postDelayed(abrirYa, 200); }); }
     void grabar(boolean si) { h.post(() -> { grabando = si; pedir(); }); }
 
     private final Runnable otraVez = this::intentar, abrirYa = this::abrirYa;
@@ -75,6 +83,7 @@ final class Camara {
     private void quitada() { int n = Math.min(4, quitadas++); fallo("Otra app está usando la cámara"); if (quiere && hayOriginal()) { h.removeCallbacks(otraVez); h.postDelayed(otraVez, 1000 + 500 * n); } }
 
     private void soltar() {
+        recibe = -1;
         h.removeCallbacks(otraVez); h.removeCallbacks(abrirYa); h.removeCallbacks(firme);
         if (ses != null) { ses.close(); ses = null; }
         if (cam != null) { cam.close(); cam = null; }
@@ -92,8 +101,10 @@ final class Camara {
 
     private void abrirYa() {
         try {
+            final int esta = mira;
+            ModoSensor.asegurar(ctx, tipo.canal(esta), tipo.modo);
             cm.openCamera(ID, new CameraDevice.StateCallback() {
-                @Override public void onOpened(CameraDevice d) { abriendo = false; if (!quiere) { d.close(); return; } cam = d; sesion(); }
+                @Override public void onOpened(CameraDevice d) { abriendo = false; if (!quiere || !tipo.juntas && esta != mira) { d.close(); if (quiere && cam == null) { abriendo = true; h.removeCallbacks(abrirYa); h.postDelayed(abrirYa, 200); } return; } if (cam != null) { d.close(); return; } cam = d; abierta = esta; sesion(); }
                 @Override public void onDisconnected(CameraDevice d) { d.close(); if (cam == d || cam == null) quitada(); }
                 @Override public void onError(CameraDevice d, int e) { d.close(); if (cam != d && cam != null) return; if (e == ERROR_CAMERA_IN_USE || e == ERROR_MAX_CAMERAS_IN_USE) quitada(); else fallo("La cámara no respondió (" + e + ")"); }
             }, h);
@@ -104,7 +115,7 @@ final class Camara {
         final boolean video = lector != null;
         try {
             cam.createCaptureSession(video ? Arrays.asList(pantalla, lector.getSurface()) : Collections.singletonList(pantalla), new CameraCaptureSession.StateCallback() {
-                @Override public void onConfigured(CameraCaptureSession s) { if (cam == null) { s.close(); return; } ses = s; pedir(); aviso.camara(true, null); h.removeCallbacks(firme); h.postDelayed(firme, 10000); }
+                @Override public void onConfigured(CameraCaptureSession s) { if (cam == null) { s.close(); return; } ses = s; pedir(); recibe = abierta; aviso.camara(true, null); h.removeCallbacks(firme); h.postDelayed(firme, 10000); }
                 @Override public void onConfigureFailed(CameraCaptureSession s) { if (video) sinVideo(); else fallo("La cámara no aceptó el tamaño de imagen"); }
             }, h);
         } catch (Exception e) { if (video) sinVideo(); else fallo("No se pudo usar la cámara: " + e.getMessage()); }

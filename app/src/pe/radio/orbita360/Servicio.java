@@ -28,7 +28,7 @@ public final class Servicio extends Service implements SensorEventListener {
     private static final String CONTACTO = "com.nwd.action.ACTION_MCU_STATE_CHANGE", CANAL = "orbita360";
 
     /** Lo que la pantalla necesita saber. */
-    interface Pantalla { void carro(Auto a); void ir(int boton); void alFondo(); void estado(); void calibrada(Calibracion k); void imagen(); }
+    interface Pantalla { void carro(Auto a); void ir(int boton); void alFondo(); void estado(); void calibrada(Calibracion k); void imagen(); /** Solo en 1080p: ya llega la imagen de esa cámara. */ void una(int camara); }
 
     /** Cómo se muestra la cámara cuando el carro lo pide. El launcher pone el suyo; si no hay, se abre la pantalla propia. */
     public interface Abridor { void abrir(); }
@@ -47,11 +47,13 @@ public final class Servicio extends Service implements SensorEventListener {
     private Surface pantallaS;
     private Pantalla pantalla;
     private boolean contacto = true, abiertaPorCarro;
-    private int pendiente = -1;
+    int pendiente = -1;
     /** Cuándo se abre y se cierra la cámara: todo está en {@link Reglas}; aquí solo se obedece. */
     final Reglas reglas = new Reglas();
     private String marcha = "";
     private SensorManager sensores;
+    Tipo tipo;
+    private int mira = Calibracion.TRA;   // en 1080p, la cámara que se está recibiendo: en espera, la de atrás, para que la reversa sea inmediata
     private float base = 9.81f;
     private long golpe;
 
@@ -67,6 +69,7 @@ public final class Servicio extends Service implements SensorEventListener {
         startForeground(1, aviso("Iniciando"));
         Registro.iniciar(this);
         aj = new Ajuste(this);
+        tipo = Tipo.de(aj);
         almacen = new Almacen(this);
         cal = almacen.cargar();
         if (cal == null && almacen.calibracionNueva() != null) try { cal = almacen.importar(almacen.calibracionNueva()); } catch (Exception e) { Log.w("Servicio", "calibración del USB", e); }
@@ -96,7 +99,7 @@ public final class Servicio extends Service implements SensorEventListener {
 
     private void nuevaImagen() {
         imagen = new SurfaceTexture(false);
-        imagen.setDefaultBufferSize(Calibracion.W, Calibracion.H * 4);
+        imagen.setDefaultBufferSize(tipo.ancho, tipo.alto);
         pantallaS = new Surface(imagen);
     }
 
@@ -111,15 +114,35 @@ public final class Servicio extends Service implements SensorEventListener {
     private void montar() {
         final int este = ++turno;
         grabador = new Grabador(almacen, aj, e -> ui.post(() -> { if (este != turno || camara == null) return; camara.grabar(e == Grabador.Estado.GRABANDO); Registro.anotar("grabación: " + e); avisar(); }));
-        camara = new Camara(this, pantallaS, grabador, (viva, error) -> ui.post(() -> {
+        camara = new Camara(this, tipo, mira, pantallaS, grabador, (viva, error) -> ui.post(() -> {
             if (este != turno) return;
             if (viva != camaraViva || error != null && !error.equals(camaraError)) Registro.anotar("cámara: " + (viva ? "con imagen" : error));
             camaraViva = viva; camaraError = error; if (viva) grabarSiToca(); else grabador.parar(); avisar();
+            if (viva) avisarUna();
         }));
         camara.mostrar(pantalla != null);
         abrirCamara();
     }
     private void desarmar() { if (camara != null) camara.terminar(); if (grabador != null) grabador.terminar(); camara = null; grabador = null; }
+
+    /** La persona eligió otro tipo de cámara: se suelta todo y se arma de nuevo con el tamaño que toca. */
+    void cambiarTipo() {
+        Tipo t = Tipo.de(aj);
+        if (t.cual == tipo.cual) return;
+        Registro.anotar("tipo de cámara: " + t.modo);
+        tipo = t; camaraViva = false; camaraError = "Cambiando el tipo de cámara";
+        desarmar(); avisar();
+        ui.postDelayed(() -> { if (yo != this || camara != null) return; nuevaImagen(); montar(); if (pantalla != null) pantalla.imagen(); }, 500);   // que la anterior termine de cerrarse
+    }
+    /** Solo en 1080p: qué cámara se quiere ver. Avisa con {@link Pantalla#una} cuando ya llega. */
+    void mirar(int c) {
+        if (tipo.juntas) return;
+        mira = c;
+        if (camara == null) return;
+        if (camara.recibe == c) avisarUna(); else camara.mirar(c);
+    }
+    /** Solo si lo que llega es de verdad la cámara pedida: nunca mostrar una con el nombre de otra. */
+    private void avisarUna() { if (!tipo.juntas && camaraViva && pantalla != null && camara != null && camara.recibe == mira) pantalla.una(mira); }
 
     void calibrar(Calibracion k) { cal = k; if (pantalla != null) pantalla.calibrada(k); }
 
@@ -161,7 +184,7 @@ public final class Servicio extends Service implements SensorEventListener {
     void grabarSiToca() {
         ui.removeCallbacks(grabarLuego);
         if (grabador == null) return;
-        if (!aj.si("grabar") || !Camara.GRABA || !camaraViva || !contacto) { grabador.parar(); return; }
+        if (!tipo.juntas || !aj.si("grabar") || !Camara.GRABA || !camaraViva || !contacto) { grabador.parar(); return; }
         long falta = encendido + aj.num("espera_grabar") * 1000L - android.os.SystemClock.elapsedRealtime();
         if (falta > 0) ui.postDelayed(grabarLuego, falta); else grabador.empezar();
     }
@@ -172,11 +195,12 @@ public final class Servicio extends Service implements SensorEventListener {
         if (camara != null) camara.mostrar(true);
         p.carro(auto);
         if (pendiente >= 0) { p.ir(pendiente); pendiente = -1; }
+        avisarUna();
         p.estado();
     }
     /** Se abrió una ventana de ajustes encima: al volver sigue todo igual. */
     void pausar(Pantalla p) { if (pantalla == p) { pantalla = null; if (camara != null) camara.mostrar(false); } }
-    void desconectar(Pantalla p) { if (pantalla == p) { pantalla = null; if (camara != null) camara.mostrar(false); ui.removeCallbacks(alFondo);
+    void desconectar(Pantalla p) { if (pantalla == p) { pantalla = null; mirar(Calibracion.TRA); if (camara != null) camara.mostrar(false); ui.removeCallbacks(alFondo);
         if (reglas.actual() != Reglas.Regla.NADA) { Registro.anotar("la persona quitó la cámara (" + reglas.porque() + ")"); reglas.quitar(); }
     } }
     /** La persona tocó algo: la pantalla ya no se cierra sola al terminar la maniobra. */
@@ -195,7 +219,7 @@ public final class Servicio extends Service implements SensorEventListener {
             case SIN_MEMORIA: return "Sin memoria para grabar";
             case SIN_ESPACIO: return "Sin espacio para grabar";
             case ERROR: return "No se pudo grabar, reintentando";
-            default: return aj.si("grabar") && Camara.GRABA ? "Lista" : "Grabación apagada";
+            default: return tipo.juntas && aj.si("grabar") && Camara.GRABA ? "Lista" : "Grabación apagada";
         }
     }
 

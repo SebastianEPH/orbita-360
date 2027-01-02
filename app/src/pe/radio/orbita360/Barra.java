@@ -34,6 +34,9 @@ final class Barra extends View {
     /** El launcher pone su propio ícono para abrirla: el botón redondo no sale. */
     boolean sinCirculo;
     boolean abierta() { return abierta; }
+    /** Cámaras de 1080p, de a una: sin Llantas ni 3D, que necesitan las cuatro. */
+    boolean unas;
+    private boolean falta(int i) { return unas && (i == Vistas.ANCHO_B || i == Vistas.LIBRE); }
     /** Muestra el botón redondo 3 segundos. Con la barra abierta no hace nada. */
     void asomar() {
         if (abierta || sinCirculo) return;
@@ -70,6 +73,7 @@ final class Barra extends View {
         }
         p.setColor(FONDO); c.drawRect(0, 0, getWidth(), h, p);
         for (int i = 0; i < N; i++) {
+            if (falta(i)) continue;
             float x = x(i);
             boolean es = i == puesto;
             if (es || i == apretado) { p.setStyle(Paint.Style.FILL); p.setColor(es ? PUESTO : 0x40FFFFFF); c.drawRoundRect(x + 4 * d, 8 * d, x + a - 4 * d, h - 8 * d, 18 * d, 18 * d, p); }
@@ -101,7 +105,7 @@ final class Barra extends View {
 
     private int en(float x) {
         if (!abierta) return asomado && x < getHeight() ? 0 : -1;
-        for (int i = 0; i < N; i++) if (x >= x(i) && x < x(i) + ancho()) return i;
+        for (int i = 0; i < N; i++) if (!falta(i) && x >= x(i) && x < x(i) + ancho()) return i;
         return -1;
     }
 

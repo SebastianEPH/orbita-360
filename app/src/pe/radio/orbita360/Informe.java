@@ -90,7 +90,7 @@ public final class Informe {
         t.append("Imagen: ").append(s.grabador.forma).append("\n");
         YuvImage y = new YuvImage(n, ImageFormat.NV21, w, h, null);
         String[] q = {"atras", "izquierda", "derecha", "adelante"};
-        for (int k = -1; k < 4; k++) {
+        for (int k = -1; k < (h == 1080 ? 0 : 4); k++) {   // en 1080p llega una sola
             ByteArrayOutputStream o = new ByteArrayOutputStream();
             y.compressToJpeg(k < 0 ? new Rect(0, 0, w, h) : new Rect(0, k * a, w, (k + 1) * a), 92, o);
             Almacen.escribir(new File(d, k < 0 ? "camaras_tal_como_llegan.jpg" : "camara_" + q[k] + ".jpg"), o.toByteArray());

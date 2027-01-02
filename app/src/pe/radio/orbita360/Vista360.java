@@ -113,7 +113,12 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         pedir();
         escena.ajustes(aj);
         Servicio.iniciar(act);
-        guardar.setVisibility(aj.si("modo_test") ? VISIBLE : GONE);
+        unas = !Tipo.de(aj).juntas;
+        barra.unas = unas; barra.invalidate();
+        cambio.setVisibility(unas ? GONE : VISIBLE);
+        if (unas && boton > Vistas.DERECHA) { boton = Vistas.ADELANTE; this.sitio = null; }
+        escena.una(unas, -1);
+        guardar.setVisibility(aj.si("modo_test") && !unas ? VISIBLE : GONE);
         barra.asomar();
         post(conectar);
         quieta();
@@ -121,7 +126,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     private boolean delCarro;
     private float[] sitio;
     /** La persona eligió que, al tocarlo, el carro se quede donde está. */
-    public boolean enSuSitio() { return aj.num("al_tocar") == 1; }
+    public boolean enSuSitio() { return Tipo.de(aj).juntas && aj.num("al_tocar") == 1; }
     private long desde;
 
     private final Runnable conectar = new Runnable() { public void run() {
@@ -131,6 +136,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         unido = s;
         imagen();
         escena.calibracion(s.cal);
+        if (unas && s.pendiente >= 0) boton = Math.min(s.pendiente, Vistas.DERECHA);   // directo a la que pide el carro: cada cambio tarda
         // Al abrirla a mano, el carro da una vuelta de presentación
         if (presenta && !presentada && !delCarro && s.cal != null && aj.si("vuelta_inicio")) { dando = true; escena.ver(Vistas.VUELTA, true, true); postDelayed(finVuelta, 5000); } else mostrar();
         presentada = true;
@@ -157,7 +163,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         if (sesion != null) sesion.terminar();
         for (Runnable x : new Runnable[]{conectar, finVuelta, reloj, alFondoQuieta}) removeCallbacks(x);
         dando = false;
-        if (quitada) { barra.abrir(false); sitio3d = null; }
+        if (quitada) { barra.abrir(false); sitio3d = null; if (unas) boton = Vistas.ADELANTE; }
         if (quitada && sitio != null) { sitio = null; boton = Vistas.ADELANTE; }   // la próxima vez empieza de nuevo
         if (unido != null) { if (quitada) unido.desconectar(this); else unido.pausar(this); if (unido.imagen != null) unido.imagen.setOnFrameAvailableListener(null); }
         revisar();
@@ -185,12 +191,23 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     private void mostrar() {
         int v = vista();
         if (sitio != null && boton == Vistas.LIBRE) escena.desde(sitio); else { sitio = null; escena.ver(v, entera); }
+        if (unas) pedirUna();
         barra.estado(boton);
         cambio.lleva(boton == Vistas.LIBRE ? "Adelante" : "3D");
         nombre.setText(Vistas.nombre(v));
         nombre.animate().cancel(); nombre.setAlpha(sitio != null ? 0 : 1);   // con el carro en su sitio, nada encima
         nombre.animate().alpha(0).setStartDelay(1600).setDuration(400);
     }
+
+    // ---- cámaras de 1080p: se recibe una por vez ----
+    private boolean unas;
+    private static final int[] CUAL = {Calibracion.DEL, Calibracion.TRA, Calibracion.IZQ, Calibracion.DER};   // la de cada botón
+    private final Runnable mostrarUna = this::mostrarUna;
+    private long pedida; private boolean esperaUna;
+    private void mostrarUna() { if (!unas || !visible) return; esperaUna = false; estado(); escena.una(true, CUAL[boton]); }
+    private void pedirUna() { removeCallbacks(mostrarUna); if (!esperaUna) pedida = SystemClock.uptimeMillis(); esperaUna = true; postDelayed(this::estado, 700); escena.una(true, -1); if (unido != null) unido.mirar(CUAL[boton]); }
+    /** Los primeros cuadros tras cambiar pueden ser de la anterior o venir oscuros. */
+    @Override public void una(int c) { if (!unas || c != CUAL[boton]) return; removeCallbacks(mostrarUna); postDelayed(mostrarUna, 200); }
 
     /** Del 3D a la cámara de adelante; de cualquier cámara, al 3D tal como se había dejado. */
     private void cambiar() {
@@ -235,7 +252,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
 
     // ======================= lo que avisa el servicio =======================
     @Override public void carro(Auto a) { if (prueba != null && !quieto(a)) prueba.cortar(); escena.auto(a); palanca.poner(a.palanca); flechas.poner(a.izquierda || a.emergencia, a.derecha || a.emergencia); }
-    @Override public void ir(int b) { if (prueba != null) prueba.cortar(); if (dando) { dando = false; removeCallbacks(finVuelta); } boton = Math.min(b, Vistas.DE.length - 1); entera = false; sitio = null; mostrar(); }
+    @Override public void ir(int b) { if (prueba != null) prueba.cortar(); if (dando) { dando = false; removeCallbacks(finVuelta); } boton = unas && b > Vistas.DERECHA ? Vistas.ADELANTE : Math.min(b, Vistas.DE.length - 1); entera = false; sitio = null; mostrar(); }
     @Override public void calibrada(Calibracion k) { escena.calibracion(k); }
     @Override public void alFondo() { casa.salir(); }
 
@@ -252,7 +269,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         rec.setContentDescription(graba ? "Grabando" : null);
         rec.getBackground().setAlpha(graba ? 0 : 255);
         String e = act.checkSelfPermission(PERMISOS[0]) != PackageManager.PERMISSION_GRANTED ? "Falta el permiso de cámara. Actívalo en el engranaje, Ajustes." : !s.camaraViva && s.camaraError != null ? s.camaraError
-                : !escena.conImagen() && SystemClock.uptimeMillis() - desde > 2500 ? "Esperando la imagen de las cámaras" : s.camaraViva && s.cal == null ? "Falta la calibración. Ponla con el engranaje, Calibración." : null;
+                : !escena.conImagen() && SystemClock.uptimeMillis() - desde > 2500 ? "Esperando la imagen de las cámaras" : unas && visible && esperaUna && SystemClock.uptimeMillis() - pedida > 600 ? "Abriendo la cámara…" : s.camaraViva && s.cal == null && !unas ? "Falta la calibración. Ponla con el engranaje, Calibración." : null;
         aviso.setVisibility(e == null ? View.GONE : View.VISIBLE);
         if (e != null) aviso.setText(e);
     }
@@ -261,7 +278,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     @Override public void foto() {
         escena.foto(m -> new Thread(() -> {
             String t;
-            try { File f = new Almacen(act).foto(); Almacen.escribir(f, mosaico(m)); t = "Foto guardada"; }
+            try { File f = new Almacen(act).foto(); Almacen.escribir(f, m.getHeight() == 1080 ? entera(m) : mosaico(m)); t = "Foto guardada"; }
             catch (Exception e) { Log.e("Vista360", "foto", e); t = "No se pudo guardar la foto: " + e.getMessage(); }
             m.recycle();
             String x = t; act.runOnUiThread(() -> Toast.makeText(act, x, Toast.LENGTH_SHORT).show());
@@ -298,6 +315,8 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
             if (hora != null) guardar.setText("Guardar\núltima " + hora);
         });
     }
+
+    private static byte[] entera(Bitmap m) { ByteArrayOutputStream o = new ByteArrayOutputStream(); m.compress(Bitmap.CompressFormat.JPEG, 92, o); return o.toByteArray(); }
 
     /** Adelante y atrás arriba; izquierda y derecha abajo. */
     static byte[] mosaico(Bitmap m) {
@@ -347,6 +366,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     private Sesion sesion;
     /** Al volver del menú: puede haber pedido una foto para calibrar. */
     public void alVolver() {
+        if (unas && (pedirSesion || pedirCalibrar)) { pedirSesion = pedirCalibrar = false; Toast.makeText(act, "Para calibrar hacen falta las 4 cámaras juntas, en 720p", Toast.LENGTH_LONG).show(); return; }
         if (pedirSesion) { pedirSesion = false; postDelayed(() -> { if (visible && sesion == null) sesion = Sesion.empezar(this, act, escena, () -> sesion = null); }, 1200); }
         if (pedirCalibrar) { pedirCalibrar = false; postDelayed(() -> { Servicio s = Servicio.yo; if (s != null) paraCalibrar(s); }, 800); } }
 }

@@ -131,6 +131,12 @@ public final class Escena {
     private final float[] pasa = new float[16];
     private final float[][] stCam = new float[4][16];
 
+    // ---- cámaras de 1080p: llega una sola, entera ----
+    private volatile boolean unas;
+    private volatile int llega = -1;   // cuál es; -1 = se está cambiando y no se muestra nada
+    private final float[] stUna = new float[16], pasaUna = new float[16];
+    void una(boolean si, int camara) { unas = si; llega = camara; requestRender(); }
+
     public boolean alaDerecha() { return aveDerecha; }
     /** Ya hay imagen de la cámara para mostrar. */
     public boolean conImagen() { return ultimo != 0; }
@@ -339,7 +345,7 @@ public final class Escena {
         GLES30.glDisable(GLES30.GL_SCISSOR_TEST); GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST); GLES30.glDisable(GLES30.GL_CULL_FACE);
         rect(-1, -1, 1, 1, .1f, 0, .9f, 1, 1);   // las cuatro imágenes, sin los costados negros del lente
         float ap = aparece; aparece = 1;
-        usarCamara(0, NADA, 1, 0); enviar();
+        usarCamara(unas ? -1 : 0, NADA, 1, 0); enviar();
         aparece = ap;
         GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, luzId[2]);
         GLES30.glReadPixels(0, 0, LADO, LADO, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, 0);
@@ -351,7 +357,7 @@ public final class Escena {
 
     /** Las cuatro cámaras apiladas, tal como llegan. */
     private Bitmap copiar() {
-        int w = Calibracion.W, h = Calibracion.H * 4;
+        int w = unas ? 1920 : Calibracion.W, h = unas ? 1080 : Calibracion.H * 4;
         int[] n = new int[2];
         GLES30.glGenFramebuffers(1, n, 0); GLES30.glGenRenderbuffers(1, n, 1);
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, n[0]);
@@ -363,7 +369,7 @@ public final class Escena {
         // de cabeza: así la primera fila que entrega OpenGL es la de arriba de la foto
         rect(-1, -1, 1, 1, 0, 0, 1, 1, 1);
         float ap = aparece; aparece = 1;
-        usarCamara(0, NADA, 1, 0); enviar();
+        usarCamara(unas ? -1 : 0, NADA, 1, 0); enviar();
         aparece = ap;
         ByteBuffer b = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder());
         GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, b);
@@ -557,7 +563,7 @@ public final class Escena {
 
     private void usarCamara(int k, float[] m, float luz, float negro) {
         int id = video == null ? texId : texVideo[video.length == 4 ? k : 0];
-        float[] st = video == null ? this.st : video.length == 4 ? stCam[k] : stVideo[0];
+        float[] st = video == null && unas && k >= 0 ? soloUna(k) : video == null ? this.st : video.length == 4 ? stCam[k] : stVideo[0];
         int pr = progC;
         GLES30.glUseProgram(pr);
         int lugar = video == null ? 0 : 2 + k;   // cada video en su propio lugar: turnarse uno solo mostraba siempre la misma cámara
@@ -569,9 +575,12 @@ public final class Escena {
         GLES30.glUniform4f(Gl.u(pr, "g"), luz * aparece, luz * aparece, luz * aparece, negro);
     }
 
+    /** Las cuentas apuntan a la imagen apilada: aquí la cámara `k` ocupa toda la imagen. */
+    private float[] soloUna(int k) { Matrix.setIdentityM(pasaUna, 0); pasaUna[5] = 4; pasaUna[13] = Calibracion.FRANJA[k] - 3; Matrix.multiplyMM(stUna, 0, st, 0, pasaUna, 0); return stUna; }
+
     /** Adelante y atrás primero; los costados encima, con su parte de mezcla en las esquinas. */
     private void unir(Gl.Malla[] m, float[] pv) {
-        if (m == null || ultimo == 0) return;
+        if (m == null || ultimo == 0 || unas) return;
         GLES30.glDisable(GLES30.GL_DEPTH_TEST);
         GLES30.glDisable(GLES30.GL_BLEND);
         for (int k : new int[]{Calibracion.DEL, Calibracion.TRA, Calibracion.IZQ, Calibracion.DER}) {
@@ -583,6 +592,7 @@ public final class Escena {
     // ---- desde arriba ----
     private void ave(Calibracion c, boolean girada) {
         arriba(girada);
+        if (unas) { GLES30.glClearColor(.2f * aparece, .21f * aparece, .22f * aparece, 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT); radares(c, PV); ponerCarro(0, 0, 20); return; }   // sin las cuatro no hay piso que mostrar
         unir(piso, PV);
         sombra(c, PV, .35f, .8f);   // desde arriba el carro la tapa casi toda: suave, para que no se note un rectángulo negro
         radares(c, PV);
@@ -742,7 +752,7 @@ public final class Escena {
 
     /** La foto de la cámara como llega. La de atrás va como en un espejo. */
     private void cruda(Calibracion c, int k) {
-        if (ultimo == 0) return;
+        if (ultimo == 0 || unas && k != llega) return;
         boolean lado = k == Calibracion.IZQ || k == Calibracion.DER;
         alReves = k == Calibracion.TRA && espejo;
         recX0 = 24; recX1 = Calibracion.W - 24; recY0 = 6; recY1 = Calibracion.H - 6;
@@ -760,7 +770,7 @@ public final class Escena {
         GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST);
         usarCamara(k, NADA, 1, 0); enviar();
         modoMapa = 1;
-        if (c != null && !lado) guiasCamara(c, k);
+        if (c != null && !lado && !unas) guiasCamara(c, k);   // la calibración es de las cámaras de 720p
     }
 
     /** Cámara sin la curva del lente, mirando `gira` grados al costado y `baja` hacia el piso. */
