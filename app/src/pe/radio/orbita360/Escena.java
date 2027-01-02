@@ -135,6 +135,8 @@ public final class Escena {
     private volatile boolean unas;
     private volatile int llega = -1;   // cuál es; -1 = se está cambiando y no se muestra nada
     private final float[] stUna = new float[16], pasaUna = new float[16];
+    /** Tamaño de la imagen que llega, para sacar fotos. */
+    volatile int anchoFoto = Calibracion.W, altoFoto = Calibracion.H * 4;
     void una(boolean si, int camara) { unas = si; llega = camara; requestRender(); }
 
     public boolean alaDerecha() { return aveDerecha; }
@@ -357,7 +359,7 @@ public final class Escena {
 
     /** Las cuatro cámaras apiladas, tal como llegan. */
     private Bitmap copiar() {
-        int w = unas ? 1920 : Calibracion.W, h = unas ? 1080 : Calibracion.H * 4;
+        int w = anchoFoto, h = altoFoto;
         int[] n = new int[2];
         GLES30.glGenFramebuffers(1, n, 0); GLES30.glGenRenderbuffers(1, n, 1);
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, n[0]);

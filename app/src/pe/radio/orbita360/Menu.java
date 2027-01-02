@@ -155,8 +155,8 @@ public final class Menu extends Activity {
     }
 
     private void tipoDeCamara() {
-        TextView x = texto(Tipo.de(aj).juntas ? "720p, con 360  ▾" : "1080p, sin 360  ▾", 19, AZUL);
-        fila("Tipo de cámara", "En uso: " + Tipo.NOMBRE[Tipo.de(aj).cual] + ". La radio no lo detecta sola: tiene que ser el de las cámaras conectadas", x).setOnClickListener(q -> new Cuadro(this).elegir("Tipo de cámara", Tipo.NOMBRE, Tipo.de(aj).cual, i -> {
+        TextView x = texto(Tipo.de(aj).cual == Tipo.CUATRO_1080 ? "1080p, las 4  ▾" : Tipo.de(aj).juntas ? "720p, con 360  ▾" : "1080p, sin 360  ▾", 19, AZUL);
+        fila("Tipo de cámara", "En uso: " + Tipo.de(aj).nombre() + ". La radio no lo detecta sola: tiene que ser el de las cámaras conectadas", x).setOnClickListener(q -> new Cuadro(this).elegir("Tipo de cámara", Tipo.NOMBRE, Tipo.de(aj).cual, i -> {
             Runnable poner = () -> { aj.poner("tipo_camara", i); Servicio s = Servicio.yo; if (s != null) s.cambiarTipo(); abrir(pagina); };
             if (new Tipo(i).juntas || !Tipo.de(aj).juntas) poner.run();
             else new Cuadro(this).aviso("En 1080p no hay 360", "La radio recibe las cámaras de 1080p de a una. Podrás ver adelante, atrás, izquierda o derecha, pero no la vista desde arriba, el 3D, las llantas ni la grabación.\n\nElígelo solo si las cámaras conectadas son de 1080p: con las de 720p no se vería nada.", "Usar 1080p", poner, "Cancelar");
@@ -206,7 +206,7 @@ public final class Menu extends Activity {
         Calibracion k = al.cargar();
         titulo("Pruebas");
         si("Modo test", "Muestra el botón Guardar en la cámara. Cada toque deja en el USB una carpeta nueva con las 4 cámaras, todas las vistas y los datos del carro", "modo_test");
-        accion("Probar una cámara", "Para saber si una cámara de 1080p sirve en el puerto de las cuatro. Prueba sola cada entrada y cada modo, y al final deja todo como estaba", () -> startActivity(new Intent(this, PruebaCamara.class)));
+        accion("Probar cámaras", "Una cámara suelta en todos los modos, o las 4 de 1080p juntas con el driver de prueba. Al final deja todo como estaba", () -> startActivity(new Intent(this, PruebaCamara.class)));
         titulo("En uso");
         if (k == null) fila("Sin calibración", "Las cuatro cámaras se ven por separado, pero no unidas", null);
         else {

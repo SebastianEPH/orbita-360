@@ -101,6 +101,7 @@ agregar el caso a `pruebas/ReglasPrueba.java` y correr `pruebas/reglas.sh`. En l
   **Pedir canal 4 con 1080p no sirve** (leído en `libsensor_tp2815.so`): solo los modos AHD de 720p miran si el canal es 4; los de 1080p configuran siempre una cámara. No hace falta probarlo en el carro.
   Para las cuatro habría que cambiar dos archivos de 32 bits de vendor: `lib/libsensor_tp2815.so` (modo nuevo, 1920×4320) y `lib/hw/camera.sp9863a.so` (su lista de tamaños tiene 1280×2880 y no 1920×4320). Idea sin grabar particiones, sin probar: montarlos encima solo hasta reiniciar,
   con el `nwdcommand.cmd` de la radio (root desde el USB, ver `Radio_K4811_Mods/docs/HOW_IT_WORKS.md`).
+  **Driver de prueba**: hecho, en `../config-360-rav4/driver1080` (botón «Las 4 en 1080p» de `PruebaCamara`; tipo de cámara 8, que se quita solo al reiniciar). Falta correrlo en la radio.
   Además `sprd_camera.ko` declara un máximo de 4672×3504 y cuatro de 1080p apiladas miden 1920×4320: no se sabe si es un límite real. Haría falta otro `libsensor` en la partición vendor (riesgo de dejar la radio sin arrancar).
 - El 4:3 que ve en la app original es la forma en que ella la dibuja (ver arriba).
 

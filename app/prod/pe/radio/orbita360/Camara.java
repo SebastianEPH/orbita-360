@@ -102,7 +102,7 @@ final class Camara {
     private void abrirYa() {
         try {
             final int esta = mira;
-            ModoSensor.asegurar(ctx, tipo.canal(esta), tipo.modo);
+            ModoSensor.asegurar(ctx, tipo.canal(esta), tipo.modo, tipo.tam, tipo.reg);
             cm.openCamera(ID, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice d) { abriendo = false; if (!quiere || !tipo.juntas && esta != mira) { d.close(); if (quiere && cam == null) { abriendo = true; h.removeCallbacks(abrirYa); h.postDelayed(abrirYa, 200); } return; } if (cam != null) { d.close(); return; } cam = d; abierta = esta; sesion(); }
                 @Override public void onDisconnected(CameraDevice d) { d.close(); if (cam == d || cam == null) quitada(); }

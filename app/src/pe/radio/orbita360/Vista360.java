@@ -113,7 +113,8 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
         pedir();
         escena.ajustes(aj);
         Servicio.iniciar(act);
-        unas = !Tipo.de(aj).juntas;
+        Tipo tipo = Tipo.de(aj);
+        unas = !tipo.juntas; escena.anchoFoto = tipo.ancho; escena.altoFoto = tipo.alto;
         barra.unas = unas; barra.invalidate();
         cambio.setVisibility(unas ? GONE : VISIBLE);
         if (unas && boton > Vistas.DERECHA) { boton = Vistas.ADELANTE; this.sitio = null; }
@@ -320,7 +321,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
 
     /** Adelante y atrás arriba; izquierda y derecha abajo. */
     static byte[] mosaico(Bitmap m) {
-        int w = Calibracion.W, h = Calibracion.H;
+        int w = m.getWidth(), h = m.getHeight() / 4;
         Bitmap r = Bitmap.createBitmap(w * 2, h * 2, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(r); Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
         for (int k = 0; k < 4; k++) { int y = Calibracion.FRANJA[k] * h, x = k % 2 * w, a = k / 2 * h; c.drawBitmap(m, new Rect(0, y, w, y + h), new Rect(x, a, x + w, a + h), p); }

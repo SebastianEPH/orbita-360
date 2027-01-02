@@ -69,6 +69,8 @@ public final class Servicio extends Service implements SensorEventListener {
         startForeground(1, aviso("Iniciando"));
         Registro.iniciar(this);
         aj = new Ajuste(this);
+        // el driver de prueba se va al reiniciar la radio: se vuelve a lo de siempre
+        if (aj.num("tipo_camara") == Tipo.CUATRO_1080 && !Tipo.ofrece(this, Tipo.de(aj).ancho, Tipo.de(aj).alto)) { aj.poner("tipo_camara", 0); Registro.anotar("el driver de prueba ya no está: se vuelve a 720p"); }
         tipo = Tipo.de(aj);
         almacen = new Almacen(this);
         cal = almacen.cargar();
@@ -184,7 +186,7 @@ public final class Servicio extends Service implements SensorEventListener {
     void grabarSiToca() {
         ui.removeCallbacks(grabarLuego);
         if (grabador == null) return;
-        if (!tipo.juntas || !aj.si("grabar") || !Camara.GRABA || !camaraViva || !contacto) { grabador.parar(); return; }
+        if (tipo.cual > 3 || !aj.si("grabar") || !Camara.GRABA || !camaraViva || !contacto) { grabador.parar(); return; }
         long falta = encendido + aj.num("espera_grabar") * 1000L - android.os.SystemClock.elapsedRealtime();
         if (falta > 0) ui.postDelayed(grabarLuego, falta); else grabador.empezar();
     }
@@ -219,7 +221,7 @@ public final class Servicio extends Service implements SensorEventListener {
             case SIN_MEMORIA: return "Sin memoria para grabar";
             case SIN_ESPACIO: return "Sin espacio para grabar";
             case ERROR: return "No se pudo grabar, reintentando";
-            default: return tipo.juntas && aj.si("grabar") && Camara.GRABA ? "Lista" : "Grabación apagada";
+            default: return tipo.cual < 4 && aj.si("grabar") && Camara.GRABA ? "Lista" : "Grabación apagada";
         }
     }
 

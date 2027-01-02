@@ -53,12 +53,12 @@ public final class PruebaCamara extends Activity {
     private static final int TEXTO = 0xFFF0F3F5, TENUE = 0xFF9AA5AD, CAJA = 0xFF191D20, AZUL = 0xFF1E8CFF, VERDE = 0xFF137A43, ROJO = 0xFFA32B22;
 
     /** Lo que pasó en un intento. */
-    private static final class Resultado { int entrada; String modo, nombre, senal = "", falla; int cuadros; float luz, contraste, parecido; byte[] jpg;
+    private static final class Resultado { String tam = "", reg = ""; int alto, buenas; int entrada; String modo, nombre, senal = "", falla; int cuadros; float luz, contraste, parecido; byte[] jpg;
         /** Con contraste y con filas vecinas parecidas: una imagen, no una pantalla lisa ni ruido. */
         boolean seVe() { return cuadros > 0 && contraste > 10 && parecido < .6f; } }
 
     private ImageView imagen;
-    private TextView estado, boton;
+    private TextView estado, boton, cuatro, ver;
     private LinearLayout lista;
     private volatile boolean corre, parar;
     private volatile String motivo;
@@ -74,14 +74,16 @@ public final class PruebaCamara extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout v = new LinearLayout(this); v.setBackgroundColor(0xFF000000); v.setPadding(px(24), px(20), px(24), px(20));
         LinearLayout i = new LinearLayout(this); i.setOrientation(LinearLayout.VERTICAL);
-        i.addView(texto("Probar una cámara", 26, TEXTO));
+        i.addView(texto("Probar cámaras", 26, TEXTO));
         FrameLayout m = new FrameLayout(this); m.setBackground(caja(CAJA, 14));
         imagen = new ImageView(this); m.addView(imagen, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(px(736), px(414)); lm.topMargin = px(14); i.addView(m, lm);
-        estado = texto("Antes de empezar:\n1. Con el carro apagado, desconecta las cuatro cámaras y conecta solo la que quieres probar, en cualquiera de las cuatro entradas.\n2. Enciende, deja la palanca en P y toca «Empezar». Tarda entre 1 y 2 minutos.", 18, TENUE);
+        estado = texto("Antes de empezar:\n1. Con el carro apagado, desconecta las cuatro cámaras y conecta solo la que quieres probar, en cualquiera de las cuatro entradas.\n2. Enciende, deja la palanca en P y toca «Una cámara». Tarda entre 1 y 2 minutos.", 18, TENUE);
         estado.setPadding(0, px(14), 0, px(14)); i.addView(estado, new LinearLayout.LayoutParams(px(736), 0, 1));
         LinearLayout f = new LinearLayout(this);
-        boton = boton("Empezar", AZUL); boton.setOnClickListener(x -> { if (corre) cortar("La detuviste"); else empezar(); }); f.addView(boton);
+        boton = boton("Una cámara", AZUL); boton.setOnClickListener(x -> { if (corre) cortar("La detuviste"); else empezar(); }); f.addView(boton);
+        cuatro = boton("Las 4 en 1080p", AZUL); cuatro.setOnClickListener(x -> { if (!corre) empezarCuatro(); }); f.addView(cuatro);
+        ver = boton("Ver en 360", VERDE); ver.setVisibility(View.GONE); f.addView(ver);
         TextView s = boton("Salir", 0xFF2A3035); s.setOnClickListener(x -> finish()); f.addView(s);
         i.addView(f);
         v.addView(i, new LinearLayout.LayoutParams(-2, -1));
@@ -89,7 +91,7 @@ public final class PruebaCamara extends Activity {
         LinearLayout.LayoutParams ls = new LinearLayout.LayoutParams(0, -1, 1); ls.leftMargin = px(24); v.addView(sc, ls);
         setContentView(v);
     }
-    private TextView boton(String s, int c) { TextView t = texto(s, 21, 0xFFFFFFFF); t.setGravity(Gravity.CENTER); t.setBackground(caja(c, 14)); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(px(220), px(66)); l.rightMargin = px(16); t.setLayoutParams(l); return t; }
+    private TextView boton(String s, int c) { TextView t = texto(s, 21, 0xFFFFFFFF); t.setGravity(Gravity.CENTER); t.setBackground(caja(c, 14)); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(px(172), px(66)); l.rightMargin = px(16); t.setLayoutParams(l); return t; }
 
     @Override public void onWindowFocusChanged(boolean si) {
         super.onWindowFocusChanged(si);
@@ -117,8 +119,94 @@ public final class PruebaCamara extends Activity {
         if (no != null) { estado.setText(no + ". La prueba solo se hace con el carro quieto."); return; }
         if (checkSelfPermission("android.permission.CAMERA") != android.content.pm.PackageManager.PERMISSION_GRANTED) { requestPermissions(new String[]{"android.permission.CAMERA"}, 1); return; }
         corre = true; parar = false; motivo = null;
-        boton.setText("Detener"); lista.removeAllViews(); imagen.setImageBitmap(null); estado.setTextColor(TEXTO);
-        new Thread(this::probar, "prueba-camara").start();
+        boton.setText("Detener"); cuatro.setVisibility(View.GONE); ver.setVisibility(View.GONE); lista.removeAllViews(); imagen.setImageBitmap(null); estado.setTextColor(TEXTO);
+        new Thread(alEmpezar, "prueba-camara").start();
+    }
+    private Runnable alEmpezar = this::probar;
+
+    // ======================= las cuatro de 1080p juntas, con el driver de prueba =======================
+    /** Nombre, tamaño de las cuatro apiladas y registros del chip (ver config-360-rav4/driver1080/gancho.c). Primero enteras; después, recortadas al máximo que declara el procesador (3504 de alto). */
+    private static final String[][] VARIANTES = {{"Enteras, A", "1920x4320", "-"}, {"Enteras, B", "1920x4320", "35=e0,21=10"}, {"Enteras, C", "1920x4320", "35=94,21=11"},
+            {"Recortadas, A", "1920x3504", "35=cc,21=0d,v18=8f,v19=6c,v1a=37"}, {"Recortadas, B", "1920x3504", "35=b0,21=0d,v18=8f,v19=6c,v1a=37"}};
+    private static final String DRIVER = "sys.orbita.driver";
+
+    private void empezarCuatro() {
+        new Cuadro(this).aviso("Probar las 4 en 1080p", "Necesitas las 4 cámaras de 1080p conectadas y el USB con la carpeta OrbitaDriver.\n\nSe pone un driver de prueba que dura solo hasta reiniciar la radio. Si algo se ve raro, apágala y enciéndela: vuelve todo lo original.", "Empezar", () -> {
+            alEmpezar = this::probarCuatro; empezar(); alEmpezar = this::probar;
+        }, "Cancelar");
+    }
+
+    /** Devuelve null si el driver quedó puesto; si no, qué pasó. */
+    private String ponerDriver(Context c) {
+        if (Tipo.ofrece(c, 1920, 4320)) return null;
+        ModoSensor.avisar(c, DRIVER + ";sys.orbita.pide;sys.orbita.fin", "esperando;1;0");
+        decir("Saca el USB, cuenta hasta 3 y vuelve a ponerlo.\n\nLa radio pondrá el driver de prueba desde ahí.");
+        String e = "";
+        for (int i = 0; i < 180 && esperar(1000); i++) {
+            e = ModoSensor.leer(DRIVER);
+            if (e.equals("poniendo")) decir("Poniendo el driver de prueba…");
+            else if (e.equals("puesto")) { for (int k = 0; k < 10 && esperar(1000); k++) if (Tipo.ofrece(c, 1920, 4320)) return null; return "El driver se puso, pero Android no ofrece el tamaño nuevo"; }
+            else if (!e.isEmpty() && !e.equals("esperando")) break;
+        }
+        if (parar) return motivo;
+        switch (e) {
+            case "distinto": return "Los archivos de esta radio no son los esperados. No se tocó nada";
+            case "copia": return "No se pudo copiar el driver desde el USB. No se tocó nada";
+            case "montar": return "La radio no dejó poner el driver de prueba. No se tocó nada";
+            case "inestable": return "El programa de cámara no aguantó el driver de prueba. Ya se volvió al original";
+            default: return "La radio no leyó las órdenes del USB. No se tocó nada";
+        }
+    }
+
+    private void probarCuatro() {
+        Context c = getApplicationContext();
+        StringBuilder t = new StringBuilder("Las cuatro cámaras de 1080p juntas · Órbita ").append(Act.currentVersion(c)).append("\n").append(Almacen.ahora("yyyy-MM-dd HH:mm:ss")).append("\nAntes de empezar: ").append(ModoSensor.actual()).append("\n\n");
+        hilo = new HandlerThread("prueba-camara2"); hilo.start(); h = new Handler(hilo.getLooper());
+        Registro.anotar("prueba de las cuatro en 1080p: empieza · estaba en " + ModoSensor.actual());
+        Servicio.prestar(true);
+        ModoSensor.guardar(c);
+        esperar(900);
+        String no = null; Resultado mejor = null; File d = null;
+        try {
+            no = ponerDriver(c);
+            t.append("Driver de prueba: ").append(no == null ? "puesto" : no).append("\n");
+            if (no == null) {
+                for (int i = 0; i < 15 && (d = Informe.carpeta(c, "OrbitaPrueba4x1080")) == null && esperar(1000); i++) ;
+                for (int i = 0; i < VARIANTES.length && !parar; i++) {
+                    String[] m = VARIANTES[i];
+                    decir("Prueba " + (i + 1) + " de " + VARIANTES.length + "\nLas 4 juntas · " + m[0]);
+                    Resultado x = new Resultado(); x.modo = "1080p_25fps"; x.nombre = m[0]; x.tam = m[1]; x.reg = m[2]; x.alto = Integer.parseInt(m[1].substring(5));
+                    if (!ModoSensor.poner(c, "4", x.modo, x.tam, x.reg)) { no = "La radio no dejó cambiar el modo de la cámara"; break; }
+                    try { intentar(x); } catch (Exception q) { x.falla = q.getMessage() == null ? q.toString() : q.getMessage(); }
+                    if (parar) break;
+                    t.append(String.format(Locale.US, "%-14s · %s · %s · se ven %d de 4 · cuadros %d · señal %s · luz %.0f · contraste %.0f · parecido %.2f%s\n", m[0], x.tam, x.reg, x.buenas, x.cuadros, x.senal.isEmpty() ? "?" : x.senal, x.luz, x.contraste, x.parecido, x.falla == null ? "" : " · " + x.falla));
+                    if (x.jpg != null && d != null) try { Almacen.escribir(new File(d, (i + 1) + "_" + m[0].replace(", ", "_") + "_" + x.buenas + "_de_4.jpg"), x.jpg); } catch (Exception q) { d = null; }
+                    if (x.jpg != null) { Bitmap b = BitmapFactory.decodeByteArray(x.jpg, 0, x.jpg.length, chica(x.jpg)); runOnUiThread(() -> agregar(x, b)); }
+                    if (x.buenas > (mejor == null ? 0 : mejor.buenas)) mejor = x;
+                }
+            }
+        } catch (RuntimeException q) { Registro.falla("prueba de las cuatro", q); t.append(q).append("\n"); }
+        ModoSensor.avisar(c, "sys.orbita.fin;sys.orbita.pide", "1;0");   // el guion del USB guarda los registros y termina
+        boolean repuesto = ModoSensor.restaurar(c);
+        Servicio.prestar(false);
+        hilo.quitSafely();
+        t.append("\nAl terminar: ").append(ModoSensor.actual()).append(motivo == null ? "" : "\nSe cortó: " + motivo).append("\n");
+        boolean guardado = false;
+        if (d != null) try { Almacen.escribir(new File(d, "resultado.txt"), t.toString().getBytes("UTF-8")); guardado = true; } catch (Exception q) { Registro.falla("resultado de la prueba", q); }
+        Registro.anotar("prueba de las cuatro en 1080p, resultado:\n" + t);
+        String s = no != null ? no + "." : motivo != null ? motivo + ". La prueba quedó a medias." : mejor == null ? "El driver se puso, pero no llegó una imagen que se entienda." : mejor.buenas == 4 ? "¡Se ven las 4 cámaras juntas en 1080p!" : "Se ven " + mejor.buenas + " de 4. Revisa las fotos de la derecha.";
+        String z = s + "\n\n" + (repuesto ? "Las cámaras volvieron al modo de antes. " : "Falta reponer el modo de las cámaras: se hace solo al reiniciar la radio. ") + (no != null ? "" : "El driver de prueba se va al reiniciar. ") + (guardado ? "Guardado en OrbitaPrueba4x1080/" + d.getName() + ". Espera 10 segundos antes de sacar el USB." : "");
+        final Resultado g = mejor;
+        runOnUiThread(() -> {
+            corre = false; boton.setText("Una cámara"); cuatro.setVisibility(View.VISIBLE); estado.setText(z);
+            if (g == null || g.buenas < 2) return;
+            ver.setVisibility(View.VISIBLE);
+            ver.setOnClickListener(q -> {
+                Ajuste a = new Ajuste(this); a.p.edit().putString("cuatro_tam", g.tam).putString("cuatro_reg", g.reg).commit(); a.poner("tipo_camara", Tipo.CUATRO_1080);
+                Servicio v = Servicio.yo; if (v != null) v.cambiarTipo();
+                new Cuadro(this).aviso("Ya puedes ver el 360", "Vuelve a la cámara para verlo. Las uniones saldrán corridas: la calibración es de las cámaras de 720p.\n\nAl reiniciar la radio vuelve todo a 720p.", "Listo", this::finish, null);
+            });
+        });
     }
 
     /** Espera atenta: si ponen reversa o el carro se mueve, la prueba se corta ya. */
@@ -175,13 +263,13 @@ public final class PruebaCamara extends Activity {
                 : senal ? "La radio notó una señal, pero ninguna imagen se entendió."
                 : "No hubo imagen con ningún modo.";
         String z = s + "\n\n" + (repuesto ? "Todo quedó como estaba. " : "Falta reponer el modo de las 4 cámaras: se hace solo al reiniciar la radio. ") + (donde == null ? "No había USB: las fotos no se guardaron." : "Guardado en el USB: " + donde);
-        runOnUiThread(() -> { corre = false; boton.setText("Repetir"); estado.setText(z); });
+        runOnUiThread(() -> { corre = false; boton.setText("Una cámara"); cuatro.setVisibility(View.VISIBLE); estado.setText(z); });
     }
 
     private void agregar(Resultado x, Bitmap b) {
         LinearLayout f = new LinearLayout(this); f.setOrientation(LinearLayout.VERTICAL); f.setBackground(caja(CAJA, 12)); f.setPadding(px(10), px(10), px(10), px(10));
         ImageView v = new ImageView(this); v.setImageBitmap(b); v.setAdjustViewBounds(true); f.addView(v, -1, -2);
-        f.addView(texto("Entrada " + x.entrada + " · " + x.nombre + ("true".equals(x.senal) ? " · con señal" : ""), 17, TEXTO));
+        f.addView(texto((x.alto > 0 ? "Se ven " + x.buenas + " de 4" : "Entrada " + x.entrada) + " · " + x.nombre + ("true".equals(x.senal) ? " · con señal" : ""), 17, TEXTO));
         f.setOnClickListener(q -> { if (!corre) imagen.setImageBitmap(BitmapFactory.decodeByteArray(x.jpg, 0, x.jpg.length)); });
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, -2); l.bottomMargin = px(12);
         lista.addView(f, l);
@@ -194,7 +282,7 @@ public final class PruebaCamara extends Activity {
 
     private void intentar(Resultado x) throws Exception {
         boolean alta = x.modo.contains("1080");
-        int w = alta ? 1920 : 1280, al = alta ? 1080 : 720;
+        int w = alta ? 1920 : 1280, al = x.alto > 0 ? x.alto : alta ? 1080 : 720;
         SurfaceTexture st = new SurfaceTexture(false); st.setDefaultBufferSize(w, al);
         Surface s = new Surface(st);
         ImageReader l = ImageReader.newInstance(w, al, ImageFormat.YUV_420_888, 2);
@@ -278,6 +366,15 @@ public final class PruebaCamara extends Activity {
     private static void medir(Resultado x, YuvImage f) {
         byte[] n = f.getYuvData(); int w = f.getWidth(), al = f.getHeight(), c = 0; double s = 0, s2 = 0, dif = 0;
         for (int j = 8; j < al - 8; j += 8) for (int i = 8; i < w - 8; i += 8) { int a = n[j * w + i] & 255, b = n[(j + 2) * w + i] & 255; s += a; s2 += a * a; dif += Math.abs(a - b); c++; }
+        if (al > 2000) {   // las cuatro apiladas: cuántas se entienden
+            x.buenas = 0;
+            for (int k = 0; k < 4; k++) {
+                int y0 = al / 4 * k; double a1 = 0, a2 = 0, a3 = 0; int q = 0;
+                for (int j = y0 + 8; j < y0 + al / 4 - 8; j += 8) for (int i = 8; i < w - 8; i += 8) { int a = n[j * w + i] & 255, b = n[(j + 2) * w + i] & 255; a1 += a; a2 += a * a; a3 += Math.abs(a - b); q++; }
+                double con = Math.sqrt(Math.max(0, a2 / q - a1 / q * (a1 / q)));
+                if (con > 10 && a3 / q / con < .6) x.buenas++;
+            }
+        }
         x.luz = (float) (s / c); x.contraste = (float) Math.sqrt(Math.max(0, s2 / c - s / c * (s / c))); x.parecido = (float) (dif / c / Math.max(1, x.contraste));
         ByteArrayOutputStream o = new ByteArrayOutputStream(1 << 19); f.compressToJpeg(new Rect(0, 0, w, al), 90, o); x.jpg = o.toByteArray();
     }

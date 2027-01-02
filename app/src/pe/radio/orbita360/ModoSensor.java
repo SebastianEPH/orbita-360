@@ -14,7 +14,7 @@ import java.io.InputStreamReader;
  * (se apaga el carro, se cierra la app), {@link #restaurar} lo repone al arrancar. Sin eso la cámara 360 se quedaría sin imagen.
  */
 final class ModoSensor {
-    private static final String CANAL = "persist.vendor.sensor.front.channel", MODO = "persist.vendor.sensor.front.mode";
+    private static final String CANAL = "persist.vendor.sensor.front.channel", MODO = "persist.vendor.sensor.front.mode", TAM = "persist.vendor.orbita.tam", REG = "persist.vendor.orbita.reg";
     private ModoSensor() { }
 
     private static SharedPreferences p(Context c) { return c.getSharedPreferences("modo_sensor", Context.MODE_PRIVATE); }
@@ -35,23 +35,30 @@ final class ModoSensor {
         String a = leer(CANAL), m = leer(MODO);
         p(c).edit().putString("canal", a.isEmpty() ? "4" : a).putString("modo", m.isEmpty() ? "720p_25fps" : m).putBoolean("pendiente", true).commit();
     }
+    /** Un aviso para el guion del USB (o para la radio). Se borra al reiniciar. */
+    static void avisar(Context c, String nombre, String valor) { c.sendBroadcast(new Intent("com.nwd.action.ACTION_SET_SYSTEM_PROP").addFlags(Intent.FLAG_RECEIVER_FOREGROUND).putExtra("extra_prop_name", nombre).putExtra("extra_prop_value", valor)); }
     static boolean pendiente(Context c) { return p(c).getBoolean("pendiente", false); }
 
     /** Tarda hasta 2 segundos. Devuelve si de verdad quedó puesto. */
-    static boolean poner(Context c, String canal, String modo) {
+    static boolean poner(Context c, String canal, String modo) { return poner(c, canal, modo, "", ""); }
+    /** `tam` y `reg`: solo los entiende el driver de prueba (config-360-rav4/driver1080). Vacío = no se tocan. */
+    static boolean poner(Context c, String canal, String modo, String tam, String reg) {
+        String n = CANAL + ";" + MODO, v = canal + ";" + modo;
+        if (!tam.isEmpty()) { n += ";" + TAM + ";" + REG; v += ";" + tam + ";" + (reg.isEmpty() ? "-" : reg); }
+        final String nombres = n, valores = v, r = reg.isEmpty() ? "-" : reg;
         android.util.Log.i("ModoSensor", "pide " + canal + " " + modo);
         for (int i = 0; i < 2; i++) {
-            c.sendBroadcast(new Intent("com.nwd.action.ACTION_SET_SYSTEM_PROP").addFlags(Intent.FLAG_RECEIVER_FOREGROUND).putExtra("extra_prop_name", CANAL + ";" + MODO).putExtra("extra_prop_value", canal + ";" + modo));
-            for (long t = SystemClock.elapsedRealtime(); SystemClock.elapsedRealtime() - t < 1000; SystemClock.sleep(40)) if (leer(CANAL).equals(canal) && leer(MODO).equals(modo)) return true;
+            c.sendBroadcast(new Intent("com.nwd.action.ACTION_SET_SYSTEM_PROP").addFlags(Intent.FLAG_RECEIVER_FOREGROUND).putExtra("extra_prop_name", nombres).putExtra("extra_prop_value", valores));
+            for (long t = SystemClock.elapsedRealtime(); SystemClock.elapsedRealtime() - t < 1000; SystemClock.sleep(40)) if (leer(CANAL).equals(canal) && leer(MODO).equals(modo) && (tam.isEmpty() || leer(TAM).equals(tam) && leer(REG).equals(r))) return true;
         }
         return false;
     }
 
     /** Antes de abrir la cámara: si ya está puesto no hace nada. La app de fábrica puede haberlo cambiado al arrancar. */
-    static void asegurar(Context c, String canal, String modo) {
+    static void asegurar(Context c, String canal, String modo, String tam, String reg) {
         String antes = actual();
-        if (antes.equals(canal + " · " + modo)) return;
-        boolean ok = poner(c, canal, modo);
+        if (antes.equals(canal + " · " + modo) && (tam.isEmpty() || leer(TAM).equals(tam) && leer(REG).equals(reg))) return;
+        boolean ok = poner(c, canal, modo, tam, reg);
         Registro.anotar("modo de las cámaras: " + antes + " → " + canal + " · " + modo + (ok ? "" : " (la radio NO lo cambió)"));
     }
 
