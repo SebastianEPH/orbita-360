@@ -61,6 +61,8 @@ public final class PruebaCamara extends Activity {
     private TextView estado, boton, cuatro, ver, driver, cartel;
     /** Se abrió con «Instalar driver»: solo eso y la prueba de las cuatro. */
     private boolean soloDriver;
+    /** Pantalla única y simple para el 1080p: dos pasos grandes y nada más. */
+    private boolean flujo;
     private LinearLayout lista;
     private volatile boolean corre, parar;
     private volatile String motivo;
@@ -75,10 +77,11 @@ public final class PruebaCamara extends Activity {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         soloDriver = getIntent().getBooleanExtra("driver", false);
+        flujo = getIntent().getBooleanExtra("flujo", false);
         LinearLayout v = new LinearLayout(this); v.setBackgroundColor(0xFF000000); v.setPadding(px(24), px(20), px(24), px(20));
         LinearLayout i = new LinearLayout(this); i.setOrientation(LinearLayout.VERTICAL);
         LinearLayout ar = new LinearLayout(this); ar.setGravity(Gravity.CENTER_VERTICAL);
-        ar.addView(texto(soloDriver ? "Instalar driver" : "Probar cámaras", 26, TEXTO), new LinearLayout.LayoutParams(0, -2, 1));
+        ar.addView(texto(flujo ? "Cámaras 1080p" : soloDriver ? "Instalar driver" : "Probar cámaras", 26, TEXTO), new LinearLayout.LayoutParams(0, -2, 1));
         cartel = texto("", 18, 0xFFFFFFFF); cartel.setPadding(px(16), px(6), px(16), px(6)); ar.addView(cartel);
         i.addView(ar, new LinearLayout.LayoutParams(px(736), -2));
         FrameLayout m = new FrameLayout(this); m.setBackground(caja(CAJA, 14));
@@ -88,24 +91,27 @@ public final class PruebaCamara extends Activity {
         estado.setPadding(0, px(14), 0, px(14)); i.addView(estado, new LinearLayout.LayoutParams(px(736), 0, 1));
         LinearLayout f = new LinearLayout(this);
         boton = boton("Una cámara", AZUL); boton.setOnClickListener(x -> { if (corre) cortar("La detuviste"); else empezar(); }); f.addView(boton);
-        driver = boton("Instalar driver", AZUL); driver.setOnClickListener(x -> { if (!corre) { alEmpezar = this::instalar; empezar(); alEmpezar = this::probar; } }); f.addView(driver);
-        cuatro = boton("Las 4 en 1080p", AZUL); cuatro.setOnClickListener(x -> { if (!corre) empezarCuatro(); }); f.addView(cuatro);
+        driver = boton(flujo ? "Paso 1 · Instalar driver" : "Instalar driver", AZUL); driver.setOnClickListener(x -> { if (!corre) { alEmpezar = this::instalar; empezar(); alEmpezar = this::probar; } }); f.addView(driver);
+        cuatro = boton(flujo ? "Paso 2 · Probar las 4 cámaras" : "Las 4 en 1080p", AZUL); cuatro.setOnClickListener(x -> { if (!corre) empezarCuatro(); }); f.addView(cuatro);
         ver = boton("Ver en 360", VERDE); ver.setVisibility(View.GONE); f.addView(ver);
+        if (flujo) { f.setOrientation(LinearLayout.VERTICAL); for (TextView bp : new TextView[]{driver, cuatro, ver}) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(560), px(74)); lp.bottomMargin = px(12); bp.setLayoutParams(lp); bp.setTextSize(22); } }
         TextView s = boton("Salir", 0xFF2A3035); s.setOnClickListener(x -> finish()); f.addView(s);
         i.addView(f);
         v.addView(i, new LinearLayout.LayoutParams(-2, -1));
         ScrollView sc = new ScrollView(this); lista = new LinearLayout(this); lista.setOrientation(LinearLayout.VERTICAL); sc.addView(lista);
         LinearLayout.LayoutParams ls = new LinearLayout.LayoutParams(0, -1, 1); ls.leftMargin = px(24); v.addView(sc, ls);
         setContentView(v);
-        if (soloDriver) estado.setText("1. Deja el USB puesto.\n2. Toca «Instalar driver».\n3. Cuando te lo pida, saca el USB y vuelve a ponerlo.\n\nArriba a la derecha verás si quedó instalado.");
+        if (flujo) estado.setText("Con las 4 cámaras de 1080p conectadas y el USB puesto:\n\nPaso 1: toca «Instalar driver». Cuando te lo pida, saca el USB y ponlo de nuevo. Espera el ✓ verde arriba.\n\nPaso 2: toca «Probar las 4 cámaras» y espera. Al final, saca el USB.");
+        else if (soloDriver) estado.setText("1. Deja el USB puesto.\n2. Toca «Instalar driver».\n3. Cuando te lo pida, saca el USB y vuelve a ponerlo.\n\nArriba a la derecha verás si quedó instalado.");
         reposo();
     }
     /** Sin nada corriendo: qué botones salen, y si el driver está puesto. */
     private void reposo() {
         boolean si = Tipo.ofrece(this, 1920, 4320);
         cartel.setText(si ? "✓  Driver nuevo INSTALADO" : "Driver: el original"); cartel.setBackground(caja(si ? VERDE : 0xFF3A4249, 10));
-        boton.setText("Una cámara"); boton.setVisibility(soloDriver ? View.GONE : View.VISIBLE);
-        driver.setVisibility(si ? View.GONE : View.VISIBLE); cuatro.setVisibility(si || !soloDriver ? View.VISIBLE : View.GONE);
+        boton.setText("Una cámara"); boton.setVisibility(soloDriver || flujo ? View.GONE : View.VISIBLE);
+        if (flujo) { driver.setText(si ? "Paso 1 · Driver ✓ instalado" : "Paso 1 · Instalar driver"); driver.setVisibility(View.VISIBLE); cuatro.setVisibility(View.VISIBLE); }
+        else { driver.setVisibility(si ? View.GONE : View.VISIBLE); cuatro.setVisibility(si || !soloDriver ? View.VISIBLE : View.GONE); }
     }
     private TextView boton(String s, int c) { TextView t = texto(s, 21, 0xFFFFFFFF); t.setGravity(Gravity.CENTER); t.setBackground(caja(c, 14)); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(px(172), px(66)); l.rightMargin = px(16); t.setLayoutParams(l); return t; }
 
