@@ -54,7 +54,7 @@ final class CamAparte {
     CamAparte(Servicio s) {
         this.s = s; c = s.getApplicationContext(); aj = s.aj; p = elegida(c);
         hilo.start(); h = new Handler(hilo.getLooper());
-        almacen = new Almacen(c, "cam"); almacen.memoria = aj.si("cam_usb") ? 1 : 0;
+        almacen = new Almacen(c, "cam");
         grabador = new Grabador(almacen, aj, true, e -> { Registro.anotar("Cam · grabación: " + e); cambio(); });
         s.ui.postDelayed(vigilar, 2000);
     }
@@ -71,10 +71,9 @@ final class CamAparte {
     /** Después de cualquier cambio: un ajuste, el contacto, el USB o la pantalla. */
     void revisar() {
         s.ui.removeCallbacks(luego);
-        boolean puede = aj.si("cam_activa") && s.libreParaCam(), graba = aj.si("cam_grabar");
+        boolean puede = aj.si("cam_activa") && s.libreParaCam(), graba = aj.si("cam_grabar") && s.puedeGrabar();
         long falta = encendido + (aj.num("espera_grabar") + 10) * 1000L - SystemClock.elapsedRealtime();   // al encender, primero el 360
         if (graba && falta > 0) { s.ui.postDelayed(luego, falta); graba = false; }
-        almacen.memoria = aj.si("cam_usb") ? 1 : 0;
         quiere = puede && (graba || vista != null);
         if (puede && graba) grabador.empezar(); else grabador.parar();
         h.post(() -> { if (!quiere) soltar(); else if (cam == null && !abriendo) abrir(); });
@@ -82,8 +81,6 @@ final class CamAparte {
     private final Runnable luego = this::revisar;
     /** La persona cambió algo a propósito: se olvida lo que falló antes. */
     void deNuevo() { fallas = 0; error = null; grabador.perdonar(); h.post(this::soltar); revisar(); }
-    /** Otra memoria: se cierra el video que iba y sigue en la nueva. */
-    void otraMemoria() { grabador.parar(); grabador.perdonar(); revisar(); }
     void contacto(boolean si) { if (si) encendido = SystemClock.elapsedRealtime(); revisar(); }
     /** `null` = ya no se ve. */
     void mostrar(Surface v) { vista = v; h.post(this::soltar); revisar(); }
@@ -94,11 +91,11 @@ final class CamAparte {
         if (!s.libreParaCam()) return "En pausa";
         if (error != null) return error;
         if (aj.si("cam_grabar")) {
+            if (s.estacionado()) return "En pausa: estacionado";
             if (grabador.rendido()) return "La radio no pudo grabar esta cámara";
             switch (grabador.estado) {
-                case GRABANDO: if (viva) return "●  Grabando en " + (aj.si("cam_usb") ? "el USB" : "la radio"); break;
-                case SIN_MEMORIA: return aj.si("cam_usb") ? "No hay USB: no está grabando" : "Sin memoria para grabar";
-                case SIN_ESPACIO: return "Sin espacio para grabar";
+                case GRABANDO: if (viva) return "●  Grabando en " + (almacen.grabaEnUsb() ? "el USB" : "la radio"); break;
+                case SIN_MEMORIA: case SIN_ESPACIO: return "Sin grabar";
                 case ERROR: return "No se pudo grabar, reintentando";
                 default: return "Empieza a grabar en unos segundos";
             }

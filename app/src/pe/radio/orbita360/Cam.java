@@ -15,14 +15,14 @@ import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 
-/** La pantalla de «Cam» (ver {@link CamAparte}): la cámara en vivo y tres ajustes, nada más (pedido del dueño): permitirla, grabar y dónde guardar. */
+/** La pantalla de «Cam» (ver {@link CamAparte}): la cámara en vivo y dos ajustes, nada más (pedido del dueño): permitirla y grabar. Dónde se guarda lo decide {@link Memoria}. */
 public final class Cam extends Activity {
     private static final int TEXTO = 0xFFF0F3F5, TENUE = 0xFF9AA5AD, CAJA = 0xFF191D20, AZUL = 0xFF1E8CFF, GRIS = 0xFF2A3035, ROJO = 0xFFFF5A4F;
     private Ajuste aj;
     /** `hueco`: del tamaño justo de la imagen cuadrada, dentro del marco. */
     private FrameLayout marco, hueco;
     private TextureView pantalla;
-    private TextView estado, nota, radio, usb, cual;
+    private TextView estado, nota, cual;
     private Surface salida;
     private CamAparte cam;
     private boolean visible;
@@ -50,9 +50,7 @@ public final class Cam extends Activity {
         cual = texto("", 17, TENUE); d.addView(cual);
         interruptor(d, "Permitir cámara", "cam_activa");
         interruptor(d, "Grabar", "cam_grabar");
-        TextView t = texto("Guardar en", 16, TENUE); t.setPadding(px(6), px(22), 0, px(8)); d.addView(t);
-        LinearLayout m = new LinearLayout(this);
-        radio = memoria(m, "Radio", false); usb = memoria(m, "USB", true); d.addView(m);
+        TextView t = texto("Guarda en el USB; si no hay, en la radio. Al llenarse se borra lo más antiguo.", 16, TENUE); t.setPadding(px(6), px(18), px(6), 0); d.addView(t);
         d.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
         boton(d, "Ver grabaciones", () -> startActivity(new Intent(this, Grabaciones.class).putExtra("cam", true)));
         boton(d, "Cambiar cámara", () -> startActivity(new Intent(this, PruebaAtras.class)));
@@ -78,12 +76,6 @@ public final class Cam extends Activity {
         if (k.equals("cam_activa")) permitir = s;
     }
     private Switch permitir;
-    private TextView memoria(LinearLayout m, String t, boolean esUsb) {
-        TextView b = texto(t, 20, TEXTO); b.setGravity(Gravity.CENTER);
-        b.setOnClickListener(x -> { if (aj.si("cam_usb") == esUsb) return; aj.poner("cam_usb", esUsb); if (cam != null) cam.otraMemoria(); pintar(); });
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, px(66), 1); if (esUsb) l.leftMargin = px(12); m.addView(b, l);
-        return b;
-    }
     private void boton(LinearLayout d, String s, Runnable r) { TextView t = texto(s, 20, TEXTO); t.setGravity(Gravity.CENTER); t.setBackground(caja(GRIS)); t.setOnClickListener(x -> r.run()); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, px(62)); l.topMargin = px(10); d.addView(t, l); }
 
     @Override public void onWindowFocusChanged(boolean si) { super.onWindowFocusChanged(si); if (si) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION); }
@@ -140,11 +132,10 @@ public final class Cam extends Activity {
 
     private void pintar() {
         if (cam == null) return;
-        boolean activa = aj.si("cam_activa"), eUsb = aj.si("cam_usb");
+        boolean activa = aj.si("cam_activa");
         permitir.setChecked(activa);
         cual.setText("Entrada " + CamAparte.elegida(this).getInt("entrada", 2) + " · " + CamAparte.elegida(this).getString("nombre", ""));
         String s = cam.texto(); estado.setText(s); estado.setTextColor(s.startsWith("●") ? ROJO : TEXTO);
-        radio.setBackground(caja(eUsb ? GRIS : AZUL)); usb.setBackground(caja(eUsb ? AZUL : GRIS));
         boolean ve = cam.viva && activa;
         nota.setText(ve ? "" : activa ? "Esperando la imagen…" : "La cámara está apagada");
         if (pantalla != null) {

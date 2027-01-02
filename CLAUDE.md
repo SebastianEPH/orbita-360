@@ -108,11 +108,16 @@ agregar el caso a `pruebas/ReglasPrueba.java` y correr `pruebas/reglas.sh`. En l
   Recorre las 4 entradas del chip (también sirven los otros cables de video) y las lista con su foto; la persona elige una y la **deja por defecto** (prefs `prueba_atras`: `entrada`, `modo`, `defecto`; foto en `files/atras_defecto.jpg`). Por ahora solo la usa esa pantalla, no la vista «atrás».
   **Tomar captura** guarda en `OrbitaPruebaAtras/` del USB o, sin USB, de la memoria de la radio. En la radio la encontró en la entrada 2.
   Darle 12 V al cable de reversa no sirve para probarla: con la app 360 instalada, la de fábrica abre el 360. Lo siguiente es la vista «atrás» con esta cámara.
-- **Cam** (`Cam` = pantalla, `CamAparte` = motor dentro de `Servicio`; pedido del dueño, para la cabina): la cámara aparte, con ícono propio en el launcher. Solo tres ajustes, **no agregar más**: permitirla (`cam_activa`, apagada de fábrica), grabar (`cam_grabar`) y guardar en la radio o en el USB (`cam_usb`; en USB y sin USB no graba).
+- **Cam** (`Cam` = pantalla, `CamAparte` = motor dentro de `Servicio`; pedido del dueño, para la cabina): la cámara aparte, con ícono propio en el launcher. Solo dos ajustes, **no agregar más**: permitirla (`cam_activa`, apagada de fábrica) y grabar (`cam_grabar`).
   Usa la entrada que se dejó por defecto en `PruebaAtras`; **de fábrica, la 2 en AHD 1080p a 25**, que es la que encontró el dueño en su radio (02-01-2027, `CamAparte.elegida`). Graba con el mismo `Grabador` (modo de una cámara), en la carpeta `cam/`; se ven en Grabaciones → Cam. Al faltar sitio se borra lo más viejo, sea de Cam o del 360.
   **Cuadrada** (`Recorte`, pedido del dueño): en vivo y en el video se toma el cuadrado del centro del lente, 1088×1080 desde la columna 386; fijo, no depende de la luz. Una vez por encendido deja `OrbitaCam/` (entera, recortada y datos). Pruebas: `pruebas/recorte.sh`. La búsqueda de entradas muestra la imagen entera.
   **El 360 manda**: si con Cam abierta las cuatro dejan de llegar, Cam se apaga sola (`vigilar`, `cam_choca`). Todo queda en `registro.txt` con «Cam ·».
   **Confirmado en la radio** (1.3.101.19): entrada 2, AHD 1080p a 25, con señal y a la vez que el puerto del 360: 75 y 73 cuadros en 3 s. El puerto del 360 estaba en 1080p de a una cámara: falta repetirlo con las cuatro de 720p y grabando.
+- **Dónde y cuándo se graba** (360 y Cam igual; reglas del dueño, 02-01-2027):
+  - `Memoria`: al encender, el USB si hay; si no, la radio. Si quitan el USB, se sigue en la radio a los 2,5 s. Si ponen uno mientras se graba en la radio, **no se corta**: se usa desde el próximo encendido. Pruebas: `pruebas/memoria.sh`.
+  - Llena: se borra lo más viejo (`Almacen.hacerSitio`), nunca lo protegido ni lo que se está grabando, y **no se muestra ningún aviso de memoria llena**. Si el USB está lleno de otras cosas, pasa a la radio.
+  - Los videos llevan un número al final (`_n000123`): la radio pierde la hora al quedarse sin corriente y vuelve al 17-11, así que la fecha no sirve para saber cuál es el más viejo.
+  - No se graba con el contacto quitado, con la radio dormida (pantalla apagada y el carro quieto) ni tras 2 minutos en P (`espera_estacionado`); vuelve al salir de P. Sin adaptador OBD2 no se sabe la palanca: entonces graba mientras haya contacto.
 - El 4:3 que ve en la app original es la forma en que ella la dibuja (ver arriba).
 
 ## Falta

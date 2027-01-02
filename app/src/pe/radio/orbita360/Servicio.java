@@ -90,6 +90,9 @@ public final class Servicio extends Service implements SensorEventListener {
         sensores = (SensorManager) getSystemService(SENSOR_SERVICE);
         Sensor s = sensores.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
         if (s != null) sensores.registerListener(this, s, SensorManager.SENSOR_DELAY_NORMAL);
+        Memoria.olvidar();
+        IntentFilter q = new IntentFilter(Intent.ACTION_SCREEN_OFF); q.addAction(Intent.ACTION_SCREEN_ON);
+        registerReceiver(reposo, q);
         cam = new CamAparte(this);
         yo = this;
         abrirCamara();
@@ -157,7 +160,7 @@ public final class Servicio extends Service implements SensorEventListener {
     @Override public void onDestroy() {
         yo = null;
         if (cam != null) cam.terminar();
-        unregisterReceiver(carro); unregisterReceiver(memoria); sensores.unregisterListener(this);
+        unregisterReceiver(carro); unregisterReceiver(memoria); unregisterReceiver(reposo); sensores.unregisterListener(this);
         ui.removeCallbacksAndMessages(null);
         turno++; desarmar();
         super.onDestroy();
@@ -191,13 +194,47 @@ public final class Servicio extends Service implements SensorEventListener {
 
     void abrirCamara() { if (!prestada && camara != null && contacto && checkSelfPermission("android.permission.CAMERA") == PackageManager.PERMISSION_GRANTED) camara.abrir(); }
 
+    // ======================= cuándo no se graba, para no gastar la batería (pedido del dueño) =======================
+    /** Lleva un rato en P. Sin saber la palanca, sigue valiendo lo último que se supo. */
+    private volatile boolean estacionado;
+    private boolean enP, dormida;
+    private long dormidaEn;
+    private final Runnable estaciono = () -> { estacionado = true; Registro.anotar("estacionado: se deja de grabar"); regrabar(); };
+    boolean puedeGrabar() { return contacto && !estacionado && !dormida; }
+    boolean estacionado() { return estacionado; }
+    private void regrabar() { grabarSiToca(); if (cam != null) cam.revisar(); avisar(); }
+    private void mirarEstacionado() {
+        boolean anda = auto.sabeVelocidad && auto.velocidad > 0;
+        if (auto.palanca.isEmpty() && !anda) return;
+        boolean p = "P".equals(auto.palanca) && !anda;
+        if (p == enP) return;
+        enP = p; ui.removeCallbacks(estaciono);
+        if (p) ui.postDelayed(estaciono, aj.num("espera_estacionado") * 1000L);
+        else if (estacionado) { estacionado = false; Registro.anotar("en marcha: se vuelve a grabar"); regrabar(); }
+    }
+    /** La pantalla se apaga cuando la radio se duerme. Si el carro va andando, solo apagaron la pantalla y se sigue. */
+    private final BroadcastReceiver reposo = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) {
+        boolean d = Intent.ACTION_SCREEN_OFF.equals(i.getAction()) && !(auto.sabeVelocidad && auto.velocidad > 0);
+        if (d == dormida) return;
+        dormida = d;
+        long ya = android.os.SystemClock.elapsedRealtime();
+        if (d) dormidaEn = ya; else if (ya - dormidaEn > 60000) recienEncendida();
+        Registro.anotar(d ? "la radio descansa: se deja de grabar" : "la radio despertó");
+        regrabar();
+    } };
+    /** Cuenta como encender la radio: se vuelve a elegir la memoria y se espera un poco antes de grabar. */
+    private void recienEncendida() {
+        encendido = android.os.SystemClock.elapsedRealtime();
+        Memoria.olvidar(); estacionado = false; enP = false; ui.removeCallbacks(estaciono);
+    }
+
     private long encendido = android.os.SystemClock.elapsedRealtime();
     private final Runnable grabarLuego = this::grabarSiToca;
     /** Graba solo, pero no en los primeros segundos: al encender, la radio está ocupada con lo demás. */
     void grabarSiToca() {
         ui.removeCallbacks(grabarLuego);
         if (grabador == null) return;
-        if (tipo.cual > 3 || !aj.si("grabar") || !Camara.GRABA || !camaraViva || !contacto) { grabador.parar(); return; }
+        if (tipo.cual > 3 || !aj.si("grabar") || !Camara.GRABA || !camaraViva || !puedeGrabar()) { grabador.parar(); return; }
         long falta = encendido + aj.num("espera_grabar") * 1000L - android.os.SystemClock.elapsedRealtime();
         if (falta > 0) ui.postDelayed(grabarLuego, falta); else grabador.empezar();
     }
@@ -229,10 +266,10 @@ public final class Servicio extends Service implements SensorEventListener {
         if (grabador.rendido()) return "Esta radio no pudo grabar";
         switch (grabador.estado) {
             case GRABANDO: return "Grabando";
-            case SIN_MEMORIA: return "Sin memoria para grabar";
-            case SIN_ESPACIO: return "Sin espacio para grabar";
+            case SIN_MEMORIA: case SIN_ESPACIO: return "Sin grabar";   // lo más viejo se borra solo: aquí solo se llega si todo está lleno de otras cosas
             case ERROR: return "No se pudo grabar, reintentando";
-            default: return tipo.cual < 4 && aj.si("grabar") && Camara.GRABA ? "Lista" : "Grabación apagada";
+            default: if (estacionado && aj.si("grabar")) return "En pausa: estacionado";
+                return tipo.cual < 4 && aj.si("grabar") && Camara.GRABA ? "Lista" : "Grabación apagada";
         }
     }
 
@@ -251,6 +288,7 @@ public final class Servicio extends Service implements SensorEventListener {
     /** Lo que dice el carro, venga de la radio o del launcher. */
     private void avisar(android.os.Bundle b) {
         auto.leer(b);
+        mirarEstacionado();
         decidir();
         if (pantalla != null) pantalla.carro(auto);
     }
@@ -265,8 +303,11 @@ public final class Servicio extends Service implements SensorEventListener {
     }
 
     private final BroadcastReceiver memoria = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) {
-        if (Intent.ACTION_MEDIA_EJECT.equals(i.getAction()) && grabador != null) grabador.parar();
-        if (cam != null) { if (Intent.ACTION_MEDIA_EJECT.equals(i.getAction()) && aj.si("cam_usb")) cam.grabador.parar(); ui.postDelayed(cam::revisar, 2500); }
+        if (Intent.ACTION_MEDIA_EJECT.equals(i.getAction()) && Memoria.usa(i.getData() == null ? null : i.getData().getPath())) {
+            Registro.anotar("se quitó el USB: se sigue grabando en la radio");
+            if (grabador != null) grabador.parar();
+            if (cam != null) { cam.grabador.parar(); ui.postDelayed(cam::revisar, 2500); }
+        }
         ui.postDelayed(Servicio.this::grabarSiToca, 2500);
         if (Intent.ACTION_MEDIA_MOUNTED.equals(i.getAction())) ui.postDelayed(Servicio.this::traerCalibracion, 2000);
     } };
@@ -282,7 +323,7 @@ public final class Servicio extends Service implements SensorEventListener {
         if (e != avisado) { avisado = e; Registro.anotar("contacto: la radio dice " + e); }
         if (si == contacto) return;
         contacto = si;
-        if (si) encendido = android.os.SystemClock.elapsedRealtime();
+        if (si) recienEncendida();
         if (!si) reglas.apagado();
         if (cam != null) cam.contacto(si);
         ui.removeCallbacks(abrirLuego);

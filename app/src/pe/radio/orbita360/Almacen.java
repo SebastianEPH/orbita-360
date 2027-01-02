@@ -24,8 +24,6 @@ final class Almacen {
     private final Context c;
     /** Carpeta de sus videos: «video» los del 360, «cam» los de {@link CamAparte}. */
     private final String tipo;
-    /** -1 = el USB si hay; 0 = siempre la radio; 1 = solo el USB. */
-    volatile int memoria = -1;
     Almacen(Context c) { this(c, "video"); }
     Almacen(Context c, String tipo) { this.c = c.getApplicationContext(); this.tipo = tipo; }
 
@@ -36,21 +34,26 @@ final class Almacen {
         return r;
     }
 
-    File destino() { List<File> m = memorias(); return m.isEmpty() || memoria == 1 && m.size() < 2 ? null : m.get(memoria == 0 ? 0 : m.size() - 1); }
+    /** Para fotos y lo demás: el USB si hay. */
+    File destino() { List<File> m = memorias(); return m.isEmpty() ? null : m.get(m.size() - 1); }
+    /** Para los videos: no cambia mientras la radio siga encendida, salvo que se quite el USB ({@link Memoria}). */
+    File destinoVideo() { return Memoria.elegir(memorias()); }
+    boolean grabaEnUsb() { List<File> m = memorias(); File p = Memoria.actual(); return !m.isEmpty() && p != null && !m.get(0).equals(p); }
     boolean usb() { return memorias().size() > 1; }
 
     static String ahora(String f) { return new SimpleDateFormat(f, Locale.US).format(new Date()); }
 
-    private File nuevo(String tipo, String ext) throws IOException {
-        File d = destino();
+    private static File nuevo(File d, String tipo, String nombre) throws IOException {
         if (d == null) throw new IOException("No hay memoria donde guardar");
         d = new File(d, tipo + "/" + ahora("yyyy-MM-dd"));
         if (!d.isDirectory() && !d.mkdirs()) throw new IOException("No se pudo crear " + d);
-        return new File(d, ahora("HH-mm-ss") + ext);
+        return new File(d, nombre);
     }
+    /** El número del próximo video, ver {@link Memoria#orden}. */
+    private static synchronized long numero(Context c) { android.content.SharedPreferences p = c.getSharedPreferences("almacen", Context.MODE_PRIVATE); long n = p.getLong("numero", 0) + 1; p.edit().putLong("numero", n).apply(); return n; }
     /** Carpeta nueva para un tramo de las cuatro cámaras, con la calibración de ese momento. */
     File video() throws IOException {
-        File d = nuevo(tipo, "");
+        File d = nuevo(destinoVideo(), tipo, ahora("HH-mm-ss") + String.format(Locale.US, "_n%06d", numero(c)));
         if (!d.mkdir()) throw new IOException("No se pudo crear " + d);
         File k = calibracion();
         if (k.exists() && tipo.equals("video")) escribir(new File(d, "calibracion.json"), leer(k).getBytes("UTF-8"));
@@ -58,20 +61,33 @@ final class Almacen {
     }
     static boolean protegido(File f) { return f.getName().replace(".ts", "").endsWith(PROTEGIDO); }
     static long tamano(File f) { if (!f.isDirectory()) return f.length(); long n = 0; File[] h = f.listFiles(); if (h != null) for (File x : h) n += x.length(); return n; }
-    File foto() throws IOException { return nuevo("foto", ".jpg"); }
+    File foto() throws IOException { return nuevo(destino(), "foto", ahora("HH-mm-ss") + ".jpg"); }
 
     /** Espacio que nunca se ocupa: 4 GB, o la décima parte en memorias chicas. */
     private static long reserva(File d) { return Math.min(4 * GB, d.getTotalSpace() / 10); }
 
-    /** Borra los videos más viejos sin proteger hasta que quede sitio. Devuelve si se puede grabar. */
+    /**
+     * Borra los videos más viejos sin proteger, sean del 360 o de Cam, hasta que quede sitio. Nunca los protegidos ni los que se están grabando.
+     * Si ya no hay qué borrar porque el USB está lleno de otras cosas, se sigue en la radio. Devuelve si se puede grabar.
+     */
     boolean hacerSitio() {
-        File d = destino();
-        if (d == null) return false;
-        List<File> v = lista("video"); v.addAll(lista("cam")); v.sort(NUEVOS);   // comparten memoria: se va lo más viejo, sea de quien sea
-        for (int i = v.size() - 1; i >= 0 && d.getUsableSpace() < reserva(d); i--)
-            if (!protegido(v.get(i)) && v.get(i).getPath().startsWith(d.getPath())) borrar(v.get(i));
-        return d.getUsableSpace() > reserva(d) / 2;
+        synchronized (Memoria.class) {
+            do {
+                File d = destinoVideo();
+                if (d == null) return false;
+                if (d.getUsableSpace() < reserva(d)) {
+                    List<File> v = lista("video"); v.addAll(lista("cam")); v.sort(Memoria.NUEVOS);
+                    int n = 0;
+                    for (int i = v.size() - 1; i >= 0 && d.getUsableSpace() < reserva(d); i--)
+                        if (!protegido(v.get(i)) && v.get(i).getPath().startsWith(d.getPath() + "/") && !enUso(v.get(i))) { borrar(v.get(i)); n++; }
+                    Registro.anotar("memoria llena: " + n + " videos viejos borrados, quedan " + d.getUsableSpace() / 1000000 + " MB libres");
+                }
+                if (d.getUsableSpace() > reserva(d) / 2) return true;
+            } while (Memoria.pasarARadio(memorias()));
+            return false;
+        }
     }
+    private static boolean enUso(File f) { long t = f.lastModified(); File[] h = f.listFiles(); if (h != null) for (File x : h) t = Math.max(t, x.lastModified()); return Math.abs(System.currentTimeMillis() - t) < 60000; }
 
     /** Un video (su carpeta) o una foto. */
     static void borrar(File f) { if (f.isDirectory()) { File[] h = f.listFiles(); if (h != null) for (File x : h) if (x.isFile()) x.delete(); } if (f.delete()) { File p = f.getParentFile(); String[] q = p.list(); if (q != null && q.length == 0) p.delete(); } }
@@ -83,11 +99,9 @@ final class Almacen {
             File[] dias = new File(m, tipo).listFiles();
             if (dias != null) for (File d : dias) { File[] f = d.listFiles(); if (f != null) r.addAll(Arrays.asList(f)); }
         }
-        r.sort(NUEVOS);
+        r.sort(Memoria.NUEVOS);
         return r;
     }
-
-    private static final java.util.Comparator<File> NUEVOS = (a, b) -> (b.getParentFile().getName() + b.getName()).compareTo(a.getParentFile().getName() + a.getName());
 
     String espacio() {
         File d = destino();
