@@ -1,0 +1,284 @@
+package pe.radio.orbita360;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.ImageFormat;
+import android.graphics.Rect;
+import android.graphics.SurfaceTexture;
+import android.graphics.YuvImage;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraDevice;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureRequest;
+import android.media.Image;
+import android.media.ImageReader;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.SystemClock;
+import android.view.Gravity;
+import android.view.Surface;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Prueba una cámara suelta en el puerto de las cuatro: recorre las cuatro entradas y los modos que trae el controlador de la radio (720p y 1080p, AHD y TVI, 25 y 30 cuadros), y dice con cuáles se ve.
+ * En cada intento se cierra la cámara, se cambia el modo, se comprueba y se vuelve a abrir. Solo con el carro quieto: mientras dura no hay cámara 360. Al salir, por lo que sea, todo queda como estaba.
+ */
+public final class PruebaCamara extends Activity {
+    static final String CARPETA = "OrbitaPruebaCamara";
+    private static final String ORIGINAL = "com.ivicar.avm";
+    private static final String[][] MODOS = {{"1080p_25fps", "AHD 1080p a 25"}, {"1080p_30fps", "AHD 1080p a 30"}, {"tvi_1080p_25fps", "TVI 1080p a 25"}, {"tvi_1080p_30fps", "TVI 1080p a 30"},
+            {"720p_25fps", "AHD 720p a 25"}, {"720p_30fps", "AHD 720p a 30"}, {"tvi_720p_25fps", "TVI 720p a 25"}, {"tvi_720p_30fps", "TVI 720p a 30"}};
+    private static final int TEXTO = 0xFFF0F3F5, TENUE = 0xFF9AA5AD, CAJA = 0xFF191D20, AZUL = 0xFF1E8CFF, VERDE = 0xFF137A43, ROJO = 0xFFA32B22;
+
+    /** Lo que pasó en un intento. */
+    private static final class Resultado { int entrada; String modo, nombre, senal = "", falla; int cuadros; float luz, contraste, parecido; byte[] jpg;
+        /** Con contraste y con filas vecinas parecidas: una imagen, no una pantalla lisa ni ruido. */
+        boolean seVe() { return cuadros > 0 && contraste > 10 && parecido < .6f; } }
+
+    private ImageView imagen;
+    private TextView estado, boton;
+    private LinearLayout lista;
+    private volatile boolean corre, parar;
+    private volatile String motivo;
+    private HandlerThread hilo;
+    private Handler h;
+
+    private int px(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    private TextView texto(String s, int sp, int c) { TextView t = new TextView(this); t.setText(s); t.setTextSize(sp); t.setTextColor(c); return t; }
+    private GradientDrawable caja(int c, int r) { GradientDrawable g = new GradientDrawable(); g.setColor(c); g.setCornerRadius(px(r)); return g; }
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        LinearLayout v = new LinearLayout(this); v.setBackgroundColor(0xFF000000); v.setPadding(px(24), px(20), px(24), px(20));
+        LinearLayout i = new LinearLayout(this); i.setOrientation(LinearLayout.VERTICAL);
+        i.addView(texto("Probar una cámara", 26, TEXTO));
+        FrameLayout m = new FrameLayout(this); m.setBackground(caja(CAJA, 14));
+        imagen = new ImageView(this); m.addView(imagen, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(px(736), px(414)); lm.topMargin = px(14); i.addView(m, lm);
+        estado = texto("Antes de empezar:\n1. Con el carro apagado, desconecta las cuatro cámaras y conecta solo la que quieres probar, en cualquiera de las cuatro entradas.\n2. Enciende, deja la palanca en P y toca «Empezar». Tarda entre 1 y 2 minutos.", 18, TENUE);
+        estado.setPadding(0, px(14), 0, px(14)); i.addView(estado, new LinearLayout.LayoutParams(px(736), 0, 1));
+        LinearLayout f = new LinearLayout(this);
+        boton = boton("Empezar", AZUL); boton.setOnClickListener(x -> { if (corre) cortar("La detuviste"); else empezar(); }); f.addView(boton);
+        TextView s = boton("Salir", 0xFF2A3035); s.setOnClickListener(x -> finish()); f.addView(s);
+        i.addView(f);
+        v.addView(i, new LinearLayout.LayoutParams(-2, -1));
+        ScrollView sc = new ScrollView(this); lista = new LinearLayout(this); lista.setOrientation(LinearLayout.VERTICAL); sc.addView(lista);
+        LinearLayout.LayoutParams ls = new LinearLayout.LayoutParams(0, -1, 1); ls.leftMargin = px(24); v.addView(sc, ls);
+        setContentView(v);
+    }
+    private TextView boton(String s, int c) { TextView t = texto(s, 21, 0xFFFFFFFF); t.setGravity(Gravity.CENTER); t.setBackground(caja(c, 14)); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(px(220), px(66)); l.rightMargin = px(16); t.setLayoutParams(l); return t; }
+
+    @Override public void onWindowFocusChanged(boolean si) {
+        super.onWindowFocusChanged(si);
+        if (si) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+    }
+    private static volatile boolean viendo;
+    /** Mientras se ve, el launcher no pone encima su aviso de puertas: al cambiar cámaras hay puertas abiertas. */
+    public static boolean seVe() { return viendo; }
+    @Override protected void onStart() { super.onStart(); viendo = true; }
+    @Override protected void onStop() { super.onStop(); viendo = false; cortar("Se salió de la prueba"); }
+
+    private void cortar(String por) { if (corre && !parar) { motivo = por; parar = true; decir("Dejando todo como estaba…"); } }
+    private void decir(String s) { runOnUiThread(() -> estado.setText(s)); }
+
+    /** Por qué no se puede probar ahora; null si se puede. */
+    private static String impide() {
+        Servicio s = Servicio.yo;
+        if (s == null) return null;
+        if (s.auto.reversa()) return "Está en reversa";
+        return s.auto.sabeVelocidad && s.auto.velocidad > 0 ? "El carro se está moviendo" : null;
+    }
+
+    private void empezar() {
+        String no = impide();
+        if (no != null) { estado.setText(no + ". La prueba solo se hace con el carro quieto."); return; }
+        if (checkSelfPermission("android.permission.CAMERA") != android.content.pm.PackageManager.PERMISSION_GRANTED) { requestPermissions(new String[]{"android.permission.CAMERA"}, 1); return; }
+        corre = true; parar = false; motivo = null;
+        boton.setText("Detener"); lista.removeAllViews(); imagen.setImageBitmap(null); estado.setTextColor(TEXTO);
+        new Thread(this::probar, "prueba-camara").start();
+    }
+
+    /** Espera atenta: si ponen reversa o el carro se mueve, la prueba se corta ya. */
+    private boolean esperar(long ms) {
+        for (long t = SystemClock.elapsedRealtime(); !parar && SystemClock.elapsedRealtime() - t < ms; SystemClock.sleep(40)) { String no = impide(); if (no != null) cortar(no); }
+        return !parar;
+    }
+
+    private void probar() {
+        Context c = getApplicationContext();
+        List<Resultado> r = new ArrayList<>();
+        StringBuilder t = new StringBuilder("Prueba de una cámara en el puerto de las cuatro · Órbita ").append(Act.currentVersion(c)).append("\n").append(Almacen.ahora("yyyy-MM-dd HH:mm:ss")).append("\nAntes de empezar: ").append(ModoSensor.actual()).append("\n\n");
+        File d = Informe.carpeta(c, CARPETA);
+        boolean deja = true;
+        Registro.anotar("prueba de una cámara: empieza · estaba en " + ModoSensor.actual());
+        hilo = new HandlerThread("prueba-camara2"); hilo.start(); h = new Handler(hilo.getLooper());
+        Servicio.prestar(true);
+        try {
+            decir("Soltando la cámara…");
+            ModoSensor.guardar(c);
+            esperar(900);
+            int total = 4 * MODOS.length, n = 0;
+            for (int e = 0; e < 4 && !parar && deja; e++) for (String[] m : MODOS) {
+                if (parar) break;
+                decir("Prueba " + ++n + " de " + total + "\nEntrada " + (e + 1) + " · " + m[1]);
+                Resultado x = new Resultado(); x.entrada = e + 1; x.modo = m[0]; x.nombre = m[1];
+                if (!ModoSensor.poner(c, "" + e, m[0])) { deja = false; t.append("La radio no dejó cambiar el modo (sigue en ").append(ModoSensor.actual()).append(")\n"); break; }
+                try { intentar(x); } catch (Exception q) { x.falla = q.getMessage() == null ? q.toString() : q.getMessage(); }
+                if (parar) break;
+                r.add(x);
+                t.append(String.format(Locale.US, "Entrada %d · %-16s · %s · cuadros %d · señal %s · luz %.0f · contraste %.0f · parecido %.2f%s\n", x.entrada, x.modo, x.seVe() ? "SE VE" : x.cuadros > 0 ? "no se ve" : "nada  ", x.cuadros, x.senal.isEmpty() ? "?" : x.senal, x.luz, x.contraste, x.parecido, x.falla == null ? "" : " · " + x.falla));
+                if (x.jpg != null && d != null) try { Almacen.escribir(new File(d, "entrada" + x.entrada + "_" + x.modo + (x.seVe() ? "_SE_VE" : "") + ".jpg"), x.jpg); } catch (Exception q) { d = null; }
+                if (x.seVe()) { Bitmap b = BitmapFactory.decodeByteArray(x.jpg, 0, x.jpg.length, chica(x.jpg)); runOnUiThread(() -> agregar(x, b)); }
+            }
+        } catch (RuntimeException q) { Registro.falla("prueba de una cámara", q); t.append(q).append("\n"); }
+        boolean repuesto = ModoSensor.restaurar(c);
+        Servicio.prestar(false);
+        hilo.quitSafely();
+        t.append("\nAl terminar: ").append(ModoSensor.actual()).append(motivo == null ? "" : "\nSe cortó: " + motivo).append("\n");
+        boolean guardado = false;
+        if (d != null) try { Almacen.escribir(new File(d, "resultado.txt"), t.toString().getBytes("UTF-8")); guardado = true; } catch (Exception q) { Registro.falla("resultado de la prueba", q); }
+        Registro.anotar("prueba de una cámara, resultado:\n" + t);
+        fin(r, deja, repuesto, guardado ? CARPETA + "/" + d.getName() : null);
+    }
+    private static BitmapFactory.Options chica(byte[] j) { BitmapFactory.Options o = new BitmapFactory.Options(); o.inSampleSize = 4; return o; }
+
+    private void fin(List<Resultado> r, boolean deja, boolean repuesto, String donde) {
+        int alta = 0, baja = 0; boolean senal = false;
+        for (Resultado x : r) { if (x.seVe()) { if (x.modo.contains("1080")) alta++; else baja++; } senal |= "true".equals(x.senal); }
+        String s = !deja ? "Esta radio no dejó cambiar el modo de la cámara. No se pudo probar."
+                : motivo != null ? motivo + ". La prueba quedó a medias" + (alta + baja > 0 ? ", pero ya hubo imagen: mírala a la derecha." : ".")
+                : alta > 0 ? "Hay imagen en 1080p. Revisa a la derecha con qué entrada y modo se ve bien."
+                : baja > 0 ? "Solo hubo imagen en modos de 720p. Revisa a la derecha si se ve bien o deformada."
+                : senal ? "La radio notó una señal, pero ninguna imagen se entendió."
+                : "No hubo imagen con ningún modo.";
+        String z = s + "\n\n" + (repuesto ? "Todo quedó como estaba. " : "Falta reponer el modo de las 4 cámaras: se hace solo al reiniciar la radio. ") + (donde == null ? "No había USB: las fotos no se guardaron." : "Guardado en el USB: " + donde);
+        runOnUiThread(() -> { corre = false; boton.setText("Repetir"); estado.setText(z); });
+    }
+
+    private void agregar(Resultado x, Bitmap b) {
+        LinearLayout f = new LinearLayout(this); f.setOrientation(LinearLayout.VERTICAL); f.setBackground(caja(CAJA, 12)); f.setPadding(px(10), px(10), px(10), px(10));
+        ImageView v = new ImageView(this); v.setImageBitmap(b); v.setAdjustViewBounds(true); f.addView(v, -1, -2);
+        f.addView(texto("Entrada " + x.entrada + " · " + x.nombre + ("true".equals(x.senal) ? " · con señal" : ""), 17, TEXTO));
+        f.setOnClickListener(q -> { if (!corre) imagen.setImageBitmap(BitmapFactory.decodeByteArray(x.jpg, 0, x.jpg.length)); });
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, -2); l.bottomMargin = px(12);
+        lista.addView(f, l);
+    }
+
+    // ======================= un intento: abrir, mirar y cerrar =======================
+    private volatile boolean perdida;
+    private volatile int llegaron;
+    private volatile boolean mirando;
+
+    private void intentar(Resultado x) throws Exception {
+        boolean alta = x.modo.contains("1080");
+        int w = alta ? 1920 : 1280, al = alta ? 1080 : 720;
+        SurfaceTexture st = new SurfaceTexture(false); st.setDefaultBufferSize(w, al);
+        Surface s = new Surface(st);
+        ImageReader l = ImageReader.newInstance(w, al, ImageFormat.YUV_420_888, 2);
+        CameraDevice cam = null; CameraCaptureSession ses = null;
+        llegaron = 0; perdida = false; mirando = true;
+        final YuvImage[] ultima = new YuvImage[1];
+        l.setOnImageAvailableListener(q -> {
+            try (Image i = q.acquireLatestImage()) { if (i == null || !mirando) return; if (++llegaron % 6 == 0) { YuvImage y = copiar(i); synchronized (ultima) { ultima[0] = y; } } } catch (RuntimeException e) { Registro.falla("cuadro de la prueba", e); }
+        }, h);
+        try {
+            cam = abrir();
+            try { ses = sesion(cam, Arrays.asList(s, l.getSurface())); } catch (Exception e) { ses = sesion(cam, Collections.singletonList(l.getSurface())); s.release(); s = null; }
+            CaptureRequest.Builder b = cam.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            if (s != null) b.addTarget(s);
+            b.addTarget(l.getSurface());
+            b.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO);
+            ses.setRepeatingRequest(b.build(), null, h);
+            // los primeros cuadros suelen llegar oscuros: se mira un rato y se queda con el último
+            for (int i = 0; i < 12 && esperar(200); i++) {
+                YuvImage y; synchronized (ultima) { y = ultima[0]; ultima[0] = null; }
+                if (y != null) { medir(x, y); byte[] j = x.jpg; Bitmap m = BitmapFactory.decodeByteArray(j, 0, j.length, chica(j)); runOnUiThread(() -> imagen.setImageBitmap(m)); }
+                if (perdida) throw new IllegalStateException("otra app se llevó la cámara");
+                if (x.jpg != null && llegaron > 30) break;
+            }
+            x.cuadros = llegaron; x.senal = ModoSensor.senal();
+        } finally {
+            mirando = false;
+            if (ses != null) try { ses.close(); } catch (RuntimeException e) { }
+            if (cam != null) cam.close();
+            SystemClock.sleep(250);   // que termine de soltarla antes de cambiar el modo otra vez
+            l.close(); if (s != null) s.release(); st.release();
+        }
+    }
+
+    @SuppressWarnings("MissingPermission")
+    private CameraDevice abrir() throws Exception {
+        CameraManager m = (CameraManager) getSystemService(CAMERA_SERVICE);
+        Exception ultimo = null;
+        for (int i = 0; i < 3 && !parar; i++) {
+            CompletableFuture<CameraDevice> p = new CompletableFuture<>();
+            try {
+                m.openCamera("1", new CameraDevice.StateCallback() {
+                    @Override public void onOpened(CameraDevice d) { if (!p.complete(d)) d.close(); }
+                    @Override public void onDisconnected(CameraDevice d) { d.close(); perdida = true; p.completeExceptionally(new IllegalStateException("otra app se llevó la cámara")); }
+                    @Override public void onError(CameraDevice d, int e) { d.close(); perdida = true; p.completeExceptionally(new IllegalStateException("la cámara no abrió (error " + e + ")")); }
+                }, h);
+                CameraDevice d = p.get(5, TimeUnit.SECONDS);
+                perdida = false;
+                return d;
+            } catch (Exception e) {
+                p.completeExceptionally(e);   // si abre tarde, se cierra sola
+                ultimo = e.getCause() instanceof Exception ? (Exception) e.getCause() : e;
+                // la app de fábrica suelta la cámara con este aviso (ver Camara.pedirla)
+                sendBroadcast(new Intent("com.nwd.ACTION_BACKGROUND_TASK_FINISH").setPackage(ORIGINAL).putExtra("extra_sleep_wake_reason", 2));
+                esperar(1200);
+            }
+        }
+        throw ultimo == null ? new IllegalStateException("detenida") : ultimo;
+    }
+
+    private CameraCaptureSession sesion(CameraDevice c, List<Surface> a) throws Exception {
+        CompletableFuture<CameraCaptureSession> p = new CompletableFuture<>();
+        c.createCaptureSession(a, new CameraCaptureSession.StateCallback() {
+            @Override public void onConfigured(CameraCaptureSession s) { p.complete(s); }
+            @Override public void onConfigureFailed(CameraCaptureSession s) { p.completeExceptionally(new IllegalStateException("no aceptó el tamaño de imagen")); }
+        }, h);
+        return p.get(5, TimeUnit.SECONDS);
+    }
+
+    private static YuvImage copiar(Image i) {
+        int w = i.getWidth(), al = i.getHeight();
+        Image.Plane[] p = i.getPlanes();
+        ByteBuffer y = p[0].getBuffer(), u = p[1].getBuffer(), v = p[2].getBuffer();
+        int yf = p[0].getRowStride(), cf = p[1].getRowStride(), cp = p[1].getPixelStride();
+        byte[] n = new byte[w * al * 3 / 2];
+        for (int j = 0; j < al; j++) { y.position(j * yf); y.get(n, j * w, w); }
+        for (int j = 0; j < al / 2; j++) for (int k = 0, o = w * al + j * w; k < w / 2; k++) { n[o++] = v.get(j * cf + k * cp); n[o++] = u.get(j * cf + k * cp); }
+        return new YuvImage(n, ImageFormat.NV21, w, al, null);
+    }
+
+    private static void medir(Resultado x, YuvImage f) {
+        byte[] n = f.getYuvData(); int w = f.getWidth(), al = f.getHeight(), c = 0; double s = 0, s2 = 0, dif = 0;
+        for (int j = 8; j < al - 8; j += 8) for (int i = 8; i < w - 8; i += 8) { int a = n[j * w + i] & 255, b = n[(j + 2) * w + i] & 255; s += a; s2 += a * a; dif += Math.abs(a - b); c++; }
+        x.luz = (float) (s / c); x.contraste = (float) Math.sqrt(Math.max(0, s2 / c - s / c * (s / c))); x.parecido = (float) (dif / c / Math.max(1, x.contraste));
+        ByteArrayOutputStream o = new ByteArrayOutputStream(1 << 19); f.compressToJpeg(new Rect(0, 0, w, al), 90, o); x.jpg = o.toByteArray();
+    }
+}

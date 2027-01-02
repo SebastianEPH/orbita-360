@@ -92,6 +92,9 @@ agregar el caso a `pruebas/ReglasPrueba.java` y correr `pruebas/reglas.sh`. En l
 - Con las 4 cámaras a la vez el controlador solo tiene 1280×2880 (HD). 1920×1080, NTSC y PAL existen solo para una cámara sola: por eso las Full HD no se detectan.
 - **¿Cuatro cámaras de 1080p? El chip puede; el controlador de esta radio no lo trae** (leído en el firmware el 01-01-2027, sin probar en la radio). Son dos puertos con chips distintos: el RCA amarillo entra por un TP9950 (una cámara, con modos de 1080p) y el de las 4 cámaras por el TP2815.
   `libsensor_tp2815.so` programa el modo de cuatro canales con el enlace de 297M (`0x20=44 15=0d 25=04 26=03 27=09 29=02 14=44`), que el controlador público del chip (sunplus-plus1/linux, `tp2815.c`) llama «hasta 4×720p»; para 4×1080p hace falta el de 594M, que usa los mismos 4 carriles. En 1080p solo hay modo de una cámara.
+  **«Probar una cámara»** (`PruebaCamara` + `ModoSensor`, menú → Calibración; pedido del dueño, que tiene cuatro de 1080p guardadas): con una sola conectada recorre 4 entradas × 8 modos y guarda fotos y `resultado.txt` en `OrbitaPruebaCamara/` del USB. El modo se cambia con el aviso
+  `com.nwd.action.ACTION_SET_SYSTEM_PROP` (lo atiende el sistema de la radio, sin permisos) y el controlador lo lee al abrir la cámara: no hace falta reiniciar. Son ajustes que sobreviven al reinicio: se anota lo que había y `Servicio` lo repone si la prueba se cortó. Falta correrla en la radio.
+  Que salga bien con una NO significa que sirvan las cuatro.
   Además `sprd_camera.ko` declara un máximo de 4672×3504 y cuatro de 1080p apiladas miden 1920×4320: no se sabe si es un límite real. Haría falta otro `libsensor` en la partición vendor (riesgo de dejar la radio sin arrancar).
 - El 4:3 que ve en la app original es la forma en que ella la dibuja (ver arriba).
 

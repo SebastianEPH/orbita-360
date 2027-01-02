@@ -195,6 +195,7 @@ public final class Menu extends Activity {
         Calibracion k = al.cargar();
         titulo("Pruebas");
         si("Modo test", "Muestra el botón Guardar en la cámara. Cada toque deja en el USB una carpeta nueva con las 4 cámaras, todas las vistas y los datos del carro", "modo_test");
+        accion("Probar una cámara", "Para saber si una cámara de 1080p sirve en el puerto de las cuatro. Prueba sola cada entrada y cada modo, y al final deja todo como estaba", () -> startActivity(new Intent(this, PruebaCamara.class)));
         titulo("En uso");
         if (k == null) fila("Sin calibración", "Las cuatro cámaras se ven por separado, pero no unidas", null);
         else {

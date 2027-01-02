@@ -72,6 +72,7 @@ public final class Servicio extends Service implements SensorEventListener {
         if (cal == null && almacen.calibracionNueva() != null) try { cal = almacen.importar(almacen.calibracionNueva()); } catch (Exception e) { Log.w("Servicio", "calibración del USB", e); }
         traerCalibracion();
         nuevaImagen();
+        reponer();
         montar();
         IntentFilter f = new IntentFilter(Auto.ACCION);
         f.addAction(Auto.ACCION_DATOS); f.addAction(CONTACTO);
@@ -132,7 +133,27 @@ public final class Servicio extends Service implements SensorEventListener {
         super.onDestroy();
     }
 
-    void abrirCamara() { if (camara != null && contacto && checkSelfPermission("android.permission.CAMERA") == PackageManager.PERMISSION_GRANTED) camara.abrir(); }
+    /** Otra pantalla ({@link PruebaCamara}) necesita la cámara para ella sola. */
+    private static volatile boolean prestada;
+    static void prestar(boolean si) {
+        prestada = si;
+        Servicio s = yo;
+        if (s != null) s.ui.post(() -> {
+            if (!si) { s.abrirCamara(); return; }
+            if (s.grabador != null) s.grabador.parar();
+            if (s.camara != null) s.camara.cerrar();
+            s.camaraViva = false; s.camaraError = "Probando una cámara"; s.avisar();
+        });
+    }
+    /** La prueba de una cámara se cortó a la mitad (se apagó el carro): antes de abrir se repone el modo de las cuatro. */
+    private boolean reponer() {
+        if (prestada || !ModoSensor.pendiente(this)) return false;
+        prestada = true;
+        new Thread(() -> { ModoSensor.restaurar(getApplicationContext()); prestar(false); }, "modo-camaras").start();
+        return true;
+    }
+
+    void abrirCamara() { if (!prestada && camara != null && contacto && checkSelfPermission("android.permission.CAMERA") == PackageManager.PERMISSION_GRANTED) camara.abrir(); }
 
     private long encendido = android.os.SystemClock.elapsedRealtime();
     private final Runnable grabarLuego = this::grabarSiToca;
