@@ -35,5 +35,5 @@ for a in sys.argv[2:]:
     f = os.path.join(AQUI, n + ".mp4")
     if not os.path.exists(f):
         e = [x for c in ("atras", "izquierda", "derecha", "adelante") for x in ("-i", os.path.join(d, c + ".ts"))]
-        subprocess.run(["ffmpeg", "-v", "error", "-y", *e, "-filter_complex", "[0:v][1:v][2:v][3:v]vstack=4,format=yuv420p", "-fps_mode", "vfr", "-an", "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "baseline", "-crf", "20", "-g", "12", "-movflags", "+faststart", f], stderr=subprocess.DEVNULL, check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *e, "-filter_complex", "[0:v][1:v][2:v][3:v]vstack=4,format=yuv420p", "-fps_mode", "vfr", "-an", "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "baseline", "-crf", "26", "-g", "6", "-movflags", "+faststart", f], stderr=subprocess.DEVNULL, check=True)
     print(n)
