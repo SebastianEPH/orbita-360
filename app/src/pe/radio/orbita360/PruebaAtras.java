@@ -100,7 +100,7 @@ public final class PruebaAtras extends Activity {
         estado.setText(guia);
         reposo();
     }
-    private SharedPreferences p() { return getSharedPreferences("prueba_atras", MODE_PRIVATE); }
+    private SharedPreferences p() { return CamAparte.elegida(this); }
     private boolean hayDefecto() { return p().getBoolean("defecto", false); }
     private boolean esDefecto() { return hayDefecto() && p().getInt("entrada", -1) == entrada && p().getString("modo", "").equals(modo); }
     private File fotoDefecto() { return new File(getFilesDir(), "atras_defecto.jpg"); }

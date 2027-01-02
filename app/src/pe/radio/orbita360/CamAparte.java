@@ -59,8 +59,12 @@ final class CamAparte {
         s.ui.postDelayed(vigilar, 2000);
     }
 
-    static SharedPreferences elegida(Context c) { return c.getSharedPreferences("prueba_atras", Context.MODE_PRIVATE); }
-    static boolean hayElegida(Context c) { return elegida(c).getBoolean("defecto", false); }
+    /** La cámara que se usa. De fábrica, la entrada 2 en AHD 1080p a 25: es donde la tiene el dueño (02-01-2027). Si se deja otra por defecto en {@link PruebaAtras}, manda esa. */
+    static SharedPreferences elegida(Context c) {
+        SharedPreferences p = c.getSharedPreferences("prueba_atras", Context.MODE_PRIVATE);
+        if (!p.getBoolean("defecto", false)) p.edit().putInt("entrada", 2).putString("modo", "1080p_25fps").putString("nombre", "AHD 1080p a 25").putBoolean("defecto", true).commit();
+        return p;
+    }
     /** Qué parte de la imagen se usa: desde qué columna y cuántas. Sin medir todavía, entera. */
     static int[] recorte(SharedPreferences p, int ancho) { int a = p.getInt("recorte_ancho", 0), de = p.getInt("recorte_de", 0); return a > 0 && de > 0 ? new int[]{p.getInt("recorte_x", 0) * ancho / de & ~1, a * ancho / de & ~1} : new int[]{0, ancho}; }
     private void cambio() { Runnable r = alCambiar; if (r != null) s.ui.post(r); }
@@ -69,7 +73,7 @@ final class CamAparte {
     /** Después de cualquier cambio: un ajuste, el contacto, el USB o la pantalla. */
     void revisar() {
         s.ui.removeCallbacks(luego);
-        boolean puede = aj.si("cam_activa") && hayElegida(c) && s.libreParaCam(), graba = aj.si("cam_grabar");
+        boolean puede = aj.si("cam_activa") && s.libreParaCam(), graba = aj.si("cam_grabar");
         long falta = encendido + (aj.num("espera_grabar") + 10) * 1000L - SystemClock.elapsedRealtime();   // al encender, primero el 360
         if (graba && falta > 0) { s.ui.postDelayed(luego, falta); graba = false; }
         almacen.memoria = aj.si("cam_usb") ? 1 : 0;
@@ -88,7 +92,6 @@ final class CamAparte {
     void terminar() { quiere = false; s.ui.removeCallbacks(luego); s.ui.removeCallbacks(vigilar); grabador.terminar(); h.post(() -> { soltar(); hilo.quitSafely(); }); }
 
     String texto() {
-        if (!hayElegida(c)) return "Falta elegir cuál es la cámara";
         if (!aj.si("cam_activa")) return aj.si("cam_choca") ? "Se apagó sola: dejaba sin imagen al 360" : "Apagada";
         if (!s.libreParaCam()) return "En pausa";
         if (error != null) return error;
@@ -152,7 +155,7 @@ final class CamAparte {
     private void abrir() {
         abriendo = true;
         final int esta = ++vuelta;
-        String modo = p.getString("modo", "1080p_25fps"), canal = "" + p.getInt("entrada", 0);
+        String modo = p.getString("modo", "1080p_25fps"), canal = "" + p.getInt("entrada", 2);
         ancho = modo.contains("1080") ? 1920 : 1280; alto = modo.contains("1080") ? 1080 : 720;
         if (c.checkSelfPermission("android.permission.CAMERA") != android.content.pm.PackageManager.PERMISSION_GRANTED) { fallo("Falta el permiso de cámara"); return; }
         if (!poner(canal, modo)) { fallo("La radio no dejó elegir la entrada"); return; }

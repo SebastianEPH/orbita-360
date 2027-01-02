@@ -21,7 +21,7 @@ public final class Cam extends Activity {
     private Ajuste aj;
     private FrameLayout marco;
     private TextureView pantalla;
-    private TextView estado, nota, radio, usb;
+    private TextView estado, nota, radio, usb, cual;
     private Surface salida;
     private CamAparte cam;
     private boolean visible;
@@ -45,6 +45,7 @@ public final class Cam extends Activity {
 
         LinearLayout d = new LinearLayout(this); d.setOrientation(LinearLayout.VERTICAL);
         d.addView(texto("Cam", 30, TEXTO));
+        cual = texto("", 17, TENUE); d.addView(cual);
         interruptor(d, "Permitir cámara", "cam_activa");
         interruptor(d, "Grabar", "cam_grabar");
         TextView t = texto("Guardar en", 16, TENUE); t.setPadding(px(6), px(22), 0, px(8)); d.addView(t);
@@ -66,7 +67,6 @@ public final class Cam extends Activity {
         Switch s = new Switch(this); s.setClickable(false); s.setScaleX(1.35f); s.setScaleY(1.35f); s.setTag(k); s.setChecked(aj.si(k)); f.addView(s);
         f.setOnClickListener(x -> {
             boolean si = !aj.si(k);
-            if (si && k.equals("cam_activa") && !CamAparte.hayElegida(this)) { new Cuadro(this).aviso("¿Cuál es la cámara?", "Búscala una vez, tócala en la lista y elige «Dejar por defecto».", "Buscar", () -> startActivity(new Intent(this, PruebaAtras.class)), "Cancelar"); return; }
             aj.poner(k, si); s.setChecked(si);
             if (k.equals("cam_activa")) aj.poner("cam_choca", false);
             if (cam != null) cam.deNuevo();
@@ -138,10 +138,11 @@ public final class Cam extends Activity {
         if (cam == null) return;
         boolean activa = aj.si("cam_activa"), eUsb = aj.si("cam_usb");
         permitir.setChecked(activa);
+        cual.setText("Entrada " + CamAparte.elegida(this).getInt("entrada", 2) + " · " + CamAparte.elegida(this).getString("nombre", ""));
         String s = cam.texto(); estado.setText(s); estado.setTextColor(s.startsWith("●") ? ROJO : TEXTO);
         radio.setBackground(caja(eUsb ? GRIS : AZUL)); usb.setBackground(caja(eUsb ? AZUL : GRIS));
         boolean ve = cam.viva && activa;
-        nota.setText(ve ? "" : !CamAparte.hayElegida(this) ? "Toca «Cambiar cámara» para buscarla" : activa ? "Esperando la imagen…" : "La cámara está apagada");
+        nota.setText(ve ? "" : activa ? "Esperando la imagen…" : "La cámara está apagada");
         if (pantalla != null) {
             pantalla.setAlpha(ve ? 1 : 0);
             FrameLayout.LayoutParams n = medida(), l = (FrameLayout.LayoutParams) pantalla.getLayoutParams();
