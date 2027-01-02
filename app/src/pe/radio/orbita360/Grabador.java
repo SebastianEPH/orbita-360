@@ -18,6 +18,8 @@ import java.util.ArrayDeque;
 /**
  * Graba cada cámara en su propio video, los cuatro cuadro por cuadro al mismo tiempo. Cada tramo es una carpeta con adelante, atras, izquierda y derecha (.ts) más la
  * calibracion.json con que se grabó: con eso se puede volver a armar después la vista desde arriba o en 3D.
+ * Escribir va en otro hilo ({@link #disco}): una memoria USB se queda a ratos de 1 a 4 segundos sin aceptar datos, y si eso detiene a quien recibe la imagen, la cámara se queda sin dónde
+ * ponerla y se congela también la pantalla (pasó en el carro el 02-01-2027, cada 5 a 25 s). Mientras tanto lo grabado espera en la memoria de la radio ({@link #TOPE}).
  * No usa la tarjeta gráfica, que en la radio es lo más ocupado: la imagen de la cámara se copia directo a los cuatro codificadores.
  */
 final class Grabador {
@@ -34,10 +36,17 @@ final class Grabador {
     private final Aviso aviso;
     private final HandlerThread hilo = new HandlerThread("grabador", Process.THREAD_PRIORITY_BACKGROUND);
     final Handler h;
+    private final HandlerThread hiloDisco = new HandlerThread("grabador-disco", Process.THREAD_PRIORITY_BACKGROUND);
+    private final Handler disco;
+    /** Lo que espera para escribirse. Pasado el tope se deja de guardar hasta el próximo cuadro clave: con lo de siempre (~0,6 MB/s) son más de 40 segundos de memoria trabada. */
+    private static final int TOPE = 28 << 20;
+    private final java.util.concurrent.atomic.AtomicInteger cola = new java.util.concurrent.atomic.AtomicInteger();
+    private final boolean[] salta = new boolean[4];
+    private int saltados;
     private MediaCodec[] cod;
     @SuppressWarnings("unchecked") private final ArrayDeque<Integer>[] libres = new ArrayDeque[4];
     private final byte[][] cabecera = new byte[4][];
-    private byte[] datos = new byte[1 << 18], filaU = new byte[2], filaV = new byte[2], filaUV = new byte[2], filaY = new byte[2];
+    private byte[] filaU = new byte[2], filaV = new byte[2], filaUV = new byte[2], filaY = new byte[2];
     private int ancho, alto, calidad, fallas;
     private boolean quiere;
     private volatile boolean proteger;
@@ -46,8 +55,11 @@ final class Grabador {
     volatile long desde;
 
     /** Un tramo: la misma carpeta para las cuatro cámaras. */
-    private static final class Tramo { File dir; long us; int cerradas; boolean protegido; }
+    private static final class Tramo { File dir; long us; int cerradas; boolean protegido, malo; }
     private Tramo nuevo;
+    /** A qué tramo va cada cámara. Solo en {@link #h}. */
+    private final Tramo[] va = new Tramo[4];
+    /** Lo que está abierto. Solo en {@link #disco}. */
     private final Tramo[] en = new Tramo[4];
     private final Ts[] ts = new Ts[4];
 
@@ -62,13 +74,13 @@ final class Grabador {
     void perdonar() { h.post(() -> fallas = 0); }
 
     Grabador(Almacen a, Ajuste aj, Aviso aviso) { this(a, aj, false, aviso); }
-    Grabador(Almacen a, Ajuste aj, boolean una, Aviso aviso) { n = una ? 1 : 4; quien = una ? "Cam · " : ""; almacen = a; this.aj = aj; this.aviso = aviso; hilo.start(); h = new Handler(hilo.getLooper()); for (int k = 0; k < 4; k++) libres[k] = new ArrayDeque<>(); }
+    Grabador(Almacen a, Ajuste aj, boolean una, Aviso aviso) { n = una ? 1 : 4; quien = una ? "Cam · " : ""; almacen = a; this.aj = aj; this.aviso = aviso; hilo.start(); h = new Handler(hilo.getLooper()); hiloDisco.start(); disco = new Handler(hiloDisco.getLooper()); for (int k = 0; k < 4; k++) libres[k] = new ArrayDeque<>(); }
 
     private final Runnable otraVez = this::preparar;
 
     void empezar() { h.post(() -> { quiere = true; preparar(); }); }
     void parar() { h.post(() -> { quiere = false; h.removeCallbacks(otraVez); soltar(); pon(Estado.APAGADO); }); }
-    void terminar() { h.post(() -> { quiere = false; h.removeCallbacks(otraVez); soltar(); hilo.quitSafely(); }); }
+    void terminar() { h.post(() -> { quiere = false; h.removeCallbacks(otraVez); soltar(); disco.post(hiloDisco::quitSafely); hilo.quitSafely(); }); }
     /** El tramo que se está grabando no se borrará solo. */
     void proteger() { proteger = estado == Estado.GRABANDO; }
     boolean protegido() { return proteger; }
@@ -79,7 +91,13 @@ final class Grabador {
         h.removeCallbacks(otraVez);
         if (!quiere || rendido()) return;
         if (estado == Estado.GRABANDO) { int c = aj.num("calidad"); if (c != calidad && cod != null) { calidad = c; for (MediaCodec m : cod) pedir(m, MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bits(c)); } return; }
-        Estado e = almacen.destinoVideo() == null ? Estado.SIN_MEMORIA : !almacen.hacerSitio() ? Estado.SIN_ESPACIO : Estado.GRABANDO;
+        if (buscando) return;
+        buscando = true;   // mirar cuánto espacio queda también puede tardar: en el otro hilo
+        disco.post(() -> { Estado e; try { e = almacen.destinoVideo() == null ? Estado.SIN_MEMORIA : !almacen.hacerSitio() ? Estado.SIN_ESPACIO : Estado.GRABANDO; } catch (RuntimeException x) { Registro.falla(quien + "memoria", x); e = Estado.SIN_MEMORIA; } final Estado r = e; h.post(() -> { buscando = false; seguir(r); }); });
+    }
+    private boolean buscando;
+    private void seguir(Estado e) {
+        if (!quiere || rendido() || estado == Estado.GRABANDO) return;
         if (e != Estado.GRABANDO) { soltar(); h.postDelayed(otraVez, 10000); } else desde = System.currentTimeMillis();
         pon(e);
     }
@@ -113,7 +131,9 @@ final class Grabador {
      * `yf`, `cf`: bytes por fila de la luz y del color; `cp`: bytes entre un color y el siguiente.
      */
     void cuadro(ByteBuffer y, int yf, ByteBuffer u, ByteBuffer v, int cf, int cp, int wt, int al4, long us) {
-        llego = SystemClock.elapsedRealtime();
+        long ya = SystemClock.elapsedRealtime();
+        if (llego > 0 && ya - llego > 700 && ya - llego < 60000 && estado == Estado.GRABANDO) Registro.anotar(quien + "la cámara estuvo " + (ya - llego) + " ms sin dar imagen · por escribir: " + (cola.get() >> 10) + " KB");
+        llego = ya;
         java.util.concurrent.CompletableFuture<byte[]> p = pedida;
         if (p != null) { pedida = null; try { p.complete(copiaEntera(y, yf, u, v, cf, cp, wt, al4)); } catch (RuntimeException e) { p.completeExceptionally(e); } }
         if (estado != Estado.GRABANDO || ultimo >= 0 && us - ultimo < CADA_MS * 1000L) return;
@@ -177,14 +197,19 @@ final class Grabador {
     private int orden;   // 1 = azul y luego rojo, 2 = al revés
 
     // ======================= sale el video =======================
-    private void tramo(long pts) throws IOException {
+    private void tramo(long pts) {
         if (nuevo != null) {
-            Registro.anotar(quien + "video terminado: " + cuadros + " cuadros, " + perdidos + " perdidos, " + (cuadros == 0 ? 0 : copiaMs / cuadros) + " ms por cuadro");
-            cuadros = perdidos = copiaMs = 0;
-            if (!almacen.hacerSitio()) { soltar(); pon(Estado.SIN_ESPACIO); h.postDelayed(otraVez, 10000); throw new IOException("sin espacio"); }
+            Registro.anotar(quien + "video terminado: " + cuadros + " cuadros, " + perdidos + " perdidos, " + (cuadros == 0 ? 0 : copiaMs / cuadros) + " ms por cuadro" + (saltados > 0 ? ", " + saltados + " sin guardar porque la memoria no alcanzó a escribir" : "") + resumenDisco());
+            cuadros = perdidos = copiaMs = 0; saltados = 0;
         }
-        Tramo t = new Tramo();
-        t.us = pts; t.dir = almacen.video();
+        final Tramo t = new Tramo();
+        t.us = pts;
+        disco.post(() -> {   // antes que cualquier cuadro de este tramo: la cola va en orden
+            try {
+                if (!almacen.hacerSitio()) { t.malo = true; h.post(() -> { if (nuevo != t) return; soltar(); pon(Estado.SIN_ESPACIO); h.postDelayed(otraVez, 10000); }); return; }
+                t.dir = almacen.video();
+            } catch (IOException | RuntimeException e) { t.malo = true; h.post(() -> { if (nuevo == t) romper(e); }); }
+        });
         nuevo = t; desde = System.currentTimeMillis();
         for (MediaCodec c : cod) pedir(c, MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);   // los cuatro cortan en el mismo cuadro
     }
@@ -199,22 +224,42 @@ final class Grabador {
         @Override public void onOutputBufferAvailable(MediaCodec c, int i, MediaCodec.BufferInfo f) {
             if (!mio(c)) return;
             try { if (f.size > 0) recibir(k, c.getOutputBuffer(i), f); if (mio(c)) c.releaseOutputBuffer(i, false); }
-            catch (IOException | IllegalStateException e) { romper(e); }
+            catch (IllegalStateException e) { romper(e); }
         }
     }
 
-    private void recibir(int k, ByteBuffer b, MediaCodec.BufferInfo f) throws IOException {
+    /** Solo copia y encola: nunca espera a la memoria. */
+    private void recibir(int k, ByteBuffer b, MediaCodec.BufferInfo f) {
         b.position(f.offset); b.limit(f.offset + f.size);
         if ((f.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) { cabecera[k] = new byte[f.size]; b.get(cabecera[k]); return; }
-        boolean clave = (f.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0;
-        if (clave && nuevo != null && en[k] != nuevo && f.presentationTimeUs >= nuevo.us) { cerrar(k); en[k] = nuevo; ts[k] = new Ts(new File(nuevo.dir, (n == 1 ? UNA : NOMBRE)[k]), nuevo.us); fallas = 0; }
-        if (ts[k] == null) return;
-        int c = clave ? cabecera[k].length : 0, n = c + f.size;
-        if (datos.length < n) datos = new byte[n * 2];
-        System.arraycopy(cabecera[k], 0, datos, 0, c);
-        b.get(datos, c, f.size);
-        ts[k].cuadro(datos, n, f.presentationTimeUs, clave);
+        final boolean clave = (f.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0;
+        if (clave && nuevo != null && va[k] != nuevo && f.presentationTimeUs >= nuevo.us) va[k] = nuevo;
+        final Tramo t = va[k];
+        if (t == null) return;
+        if (cola.get() > TOPE) salta[k] = true; else if (clave && cola.get() < TOPE / 2) salta[k] = false;
+        if (salta[k]) { saltados++; return; }
+        int c = clave ? cabecera[k].length : 0; final int n = c + f.size; final long us = f.presentationTimeUs;
+        final byte[] d = new byte[n];
+        System.arraycopy(cabecera[k], 0, d, 0, c);
+        b.get(d, c, f.size);
+        cola.addAndGet(n);
+        disco.post(() -> { try { escribir(k, t, d, us, clave); } finally { cola.addAndGet(-n); } });
     }
+
+    // ---- en el hilo del disco ----
+    private volatile long peor; private volatile int trabadas, colaMayor;
+    private void escribir(int k, Tramo t, byte[] d, long us, boolean clave) {
+        if (t.malo) return;
+        long a = SystemClock.elapsedRealtime(); colaMayor = Math.max(colaMayor, cola.get());
+        try {
+            if (en[k] != t) { if (!clave) return; cerrar(k); ts[k] = new Ts(new File(t.dir, (this.n == 1 ? UNA : NOMBRE)[k]), t.us); en[k] = t; h.post(() -> fallas = 0); }
+            ts[k].cuadro(d, d.length, us, clave);
+        } catch (IOException e) { t.malo = true; h.post(() -> { if (va[k] == t) romper(e); }); }
+        long m = SystemClock.elapsedRealtime() - a;
+        if (m > peor) peor = m;
+        if (m > 700) trabadas++;
+    }
+    private String resumenDisco() { String s = " · memoria: " + trabadas + " demoras de más de 0,7 s, la mayor " + peor + " ms, hasta " + (colaMayor >> 10) + " KB en espera"; peor = 0; trabadas = colaMayor = 0; return s; }
 
     private void cerrar(int k) {
         if (ts[k] != null) try { ts[k].close(); } catch (IOException e) { Registro.falla("al cerrar un video", e); }
@@ -226,8 +271,8 @@ final class Grabador {
     }
 
     private void soltar() {
-        for (int k = 0; k < n; k++) cerrar(k);
-        nuevo = null;
+        disco.post(() -> { for (int k = 0; k < n; k++) cerrar(k); });   // después de lo que falte escribir
+        nuevo = null; java.util.Arrays.fill(va, null); java.util.Arrays.fill(salta, false);
         if (cod != null) for (MediaCodec c : cod) if (c != null) try { c.release(); } catch (RuntimeException e) { }
         cod = null;
     }

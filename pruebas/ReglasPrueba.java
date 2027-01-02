@@ -93,13 +93,20 @@ public final class ReglasPrueba {
         carro("D", false, 31); carro("D", false, 4); es("pasó de 30 y bajó: vuelve por despacio", true, AD);
 
         nuevo("Abierta a mano");
-        abierta = true; vista = Vistas.LIBRE; es("la abre en P", true, Vistas.LIBRE);
+        abierta = true; vista = Vistas.LIBRE; r.aMano(); es("la abre en P", true, Vistas.LIBRE);
         c.puerta = true; carro("P", false, 0); c.puerta = false; es("abre una puerta: sigue", true, Vistas.LIBRE);
         r.n.despacio = false; carro("D", false, 20); es("sale a 20", true, Vistas.LIBRE);
-        carro("D", false, 26); es("pasa de 25: se va al inicio", false, 0);
-        abierta = true; carro("D", false, 40); es("la abre a 40: se queda", true, Vistas.LIBRE);
+        carro("D", false, 26); es("pasa de 25: se queda", true, Vistas.LIBRE);
+        carro("D", false, 60); es("a 60: se queda", true, Vistas.LIBRE);
         carro("D", false, 24); es("baja a 24", true, Vistas.LIBRE);
-        carro("D", false, 27); es("vuelve a pasar de 25: se va", false, 0);
+        carro("D", false, 27); es("vuelve a pasar de 25: se queda", true, Vistas.LIBRE);
+        c.izquierda = true; carro("D", false, 8); es("direccional: mira a ese lado", true, Vistas.IZQUIERDA); c.izquierda = false; ve(); es("la apaga: sigue abierta", true, Vistas.IZQUIERDA);
+        carro("R", false, 0); es("reversa: mira atrás", true, AT); carro("D", false, 18); es("sale a 18: terminó la maniobra y sigue abierta", true, AT);
+        carro("R", false, 0); carro("P", true, 0); es("se estaciona: sigue abierta", true, AT);
+        r.n.despacio = true; carro("D", false, 5); carro("D", false, 30); es("tráfico y luego 30: sigue abierta", true, AD);
+        quita(); es("la quita la persona", false, 0);
+        carro("D", false, 5); es("a 5: no vuelve", false, 0); carro("D", false, 35); carro("D", false, 5); es("pasó de 30 y bajó: vuelve sola", true, AD);
+        carro("D", false, 26); es("esa la abrió el carro: a 26 se va", false, 0);
 
         nuevo("Sin adaptador OBD2: la radio solo avisa la reversa");
         c.frenoMano = null; c.sabeVelocidad = false;

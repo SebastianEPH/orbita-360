@@ -48,7 +48,7 @@ final class Camara {
         this.pantalla = pantalla; this.g = g; this.aviso = aviso;
         hilo.start(); h = new Handler(hilo.getLooper());
         try {
-            lector = ImageReader.newInstance(tipo.ancho, tipo.alto, ImageFormat.YUV_420_888, 2);
+            lector = ImageReader.newInstance(tipo.ancho, tipo.alto, ImageFormat.YUV_420_888, 3);   // una de sobra: que la copia se atrase un poco no detiene a la cámara
             lector.setOnImageAvailableListener(l -> {
                 try (Image i = l.acquireLatestImage()) {
                     if (i == null) return;

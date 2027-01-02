@@ -13,7 +13,8 @@ package pe.radio.orbita360;
  *   6. MANIOBRA     después de una reversa, hasta terminarla  → en D mira adelante; en N o P no cambia nada
  *   7. DESPACIO     en D, muy lento (tráfico, sitios angostos)→ mira adelante
  *   8. NADA                                                   → se cierra; se queda el inicio
- * Abierta a mano también se va al pasar de 25 km/h en D (pedido del dueño: manejando no la va a estar quitando). Si se abre ya andando más rápido, se queda, hasta que baje y vuelva a pasarlos.
+ * ABIERTA A MANO NO SE QUITA SOLA NUNCA (pedido del dueño, 02-01-2027: se le iba en plena marcha): ni por la velocidad, ni al terminar una maniobra, ni por nada. Solo la quita la persona, o apagar el carro.
+ * La reversa, la direccional y las demás siguen cambiando la vista mientras duran, y después vuelve la que la persona había elegido.
  *
  * LA MANIOBRA (salir de la cochera, estacionarse): empieza con la primera reversa y aguanta todos los cambios de palanca que hagan falta. Termina cuando:
  *   - la palanca está en P y el freno de mano está puesto, o
@@ -77,9 +78,10 @@ final class Reglas {
 
     Numeros n = new Numeros();
     private boolean maniobra, despacio, quitada;
+    /** La abrió la persona: solo ella la quita. */
+    private boolean mano;
     /** Con la direccional puesta: va lo bastante lento. Si se pasó, vuelve recién 5 km/h más abajo, para que no aparezca y desaparezca en el borde. */
     private boolean lento, doblando;
-    private float velocidadAntes;
     /** En la mirada anterior estaba en N con el freno de mano suelto. */
     private boolean neutroSuelto;
     private Regla callada;
@@ -120,9 +122,6 @@ final class Reglas {
         else if (c.velocidad <= n.direccionalHasta - 5) lento = true;
         doblando = dobla;
 
-        boolean sale = avanza && c.sabeVelocidad && velocidadAntes <= n.despacioCierra && c.velocidad > n.despacioCierra;
-        if (c.sabeVelocidad) velocidadAntes = c.velocidad;
-
         // ---- cuál manda ----
         Decision d = new Decision();
         if (r) poner(d, n.reversa ? Regla.REVERSA : Regla.NADA, Vistas.ATRAS, "Palanca en R");
@@ -136,22 +135,25 @@ final class Reglas {
 
         if (d.regla != callada) callada = null;
         d.cambio = d.regla != ultima.regla || d.vista != ultima.vista && d.vista != MISMA;
-        if (d.regla == Regla.NADA && d.cambio) {
+        if (d.regla == Regla.NADA && d.cambio && !mano) {
             d.cerrarSiempre = fin != null && sabe || ultima.regla == Regla.DESPACIO;
             d.cerrarEn = fin != null && sabe ? 600 : fin != null || ultima.regla == Regla.REVERSA ? n.esperaReversa * 1000 + 300 : ultima.regla == Regla.DIRECCIONAL ? n.esperaDireccional * 1000 + 300 : 300;
         }
-        if (sale && d.regla == Regla.NADA) { d.cambio = d.cerrarSiempre = true; d.cerrarEn = 300; d.porque = "Pasó de " + n.despacioCierra + " km/h"; }
         ultima = d;
         return d;
     }
     private static void poner(Decision d, Regla r, int vista, String porque) { d.regla = r; d.vista = r == Regla.NADA ? MISMA : vista; d.porque = porque; }
 
+    /** La persona la abrió con el dedo. */
+    void aMano() { mano = true; }
+    boolean abiertaAMano() { return mano; }
     /** ¿Lo que manda ahora puede abrir la cámara? No, si la persona acaba de quitarla por eso mismo. */
     boolean puedeAbrir() { return ultima.regla != Regla.NADA && ultima.regla != callada; }
 
     /** La persona quitó la cámara. Regla estricta del dueño: yendo despacio no vuelve hasta pasar de `despacioRearma`, aunque suba y baje. La reversa siempre la vuelve a abrir. */
     void quitar() {
-        if (ultima.regla == Regla.NADA) return;
+        boolean era = mano; mano = false;
+        if (ultima.regla == Regla.NADA) { if (era) quitada = true; return; }
         callada = ultima.regla; maniobra = false; quitada = true;
         ultima.porque = "La quitaste";
     }
@@ -159,5 +161,5 @@ final class Reglas {
     void retomar() { callada = null; maniobra = true; quitada = false; }
 
     /** Se apagó el carro: se empieza de cero. */
-    void apagado() { maniobra = despacio = quitada = false; callada = null; ultima = new Decision(); }
+    void apagado() { maniobra = despacio = quitada = mano = false; callada = null; ultima = new Decision(); }
 }

@@ -219,6 +219,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     private float[] sitio3d;
 
     @Override public void boton(int b) {
+        { Servicio s = Servicio.yo; if (s != null) s.eligio(); }
         if (b == boton && !entera) return;
         boton = b; entera = false;
         mostrar();
@@ -255,6 +256,9 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     @Override public void carro(Auto a) { if (prueba != null && !quieto(a)) prueba.cortar(); escena.auto(a); palanca.poner(a.palanca); flechas.poner(a.izquierda || a.emergencia, a.derecha || a.emergencia); }
     @Override public void ir(int b) { if (prueba != null) prueba.cortar(); if (dando) { dando = false; removeCallbacks(finVuelta); } boton = unas && b > Vistas.DERECHA ? Vistas.ADELANTE : Math.min(b, Vistas.DE.length - 1); entera = false; sitio = null; mostrar(); }
     @Override public void calibrada(Calibracion k) { escena.calibracion(k); }
+    private int botonMio; private boolean enteraMia; private float[] sitioMio;
+    @Override public void recordar() { if (dando) { dando = false; removeCallbacks(finVuelta); } botonMio = boton; enteraMia = entera; sitioMio = sitio == null ? null : escena.sitioAhora(); }
+    @Override public void volver() { if (!visible) return; boton = botonMio; entera = enteraMia; sitio = sitioMio; mostrar(); }
     @Override public void alFondo() { casa.salir(); }
 
     private final Runnable reloj = new Runnable() { public void run() { if (!visible) return; estado(); revisar(); postDelayed(this, 1000); } };

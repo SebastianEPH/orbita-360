@@ -26,6 +26,9 @@ final class Calibracion {
     /** Deformación suave de cada imagen, en píxeles: corrige lo que no se explica moviendo la cámara, como un piso con desnivel. Opcional. */
     static final int NX = 17, NY = 10;
     private final float[][] deforma = new float[4][];
+    /** Qué parte de cada imagen es calle (1) y qué parte es el propio carro o el borde negro del lente (0). Opcional. Sale de los videos: lo que nunca cambia. */
+    static final int TX = 65, TY = 37;
+    private final float[][] tapado = new float[4][];
     private final float[] radios;
     private final float thMax;
 
@@ -43,6 +46,7 @@ final class Calibracion {
             giro[c] = lista(k.getJSONArray("giro"), 9); pos[c] = lista(k.getJSONArray("posicion"), 3); centro[c] = lista(k.getJSONArray("centro"), 2);
             errorCamara[c] = k.optDouble("error", 0);
             if (k.has("deformacion")) deforma[c] = lista(k.getJSONArray("deformacion"), NX * NY * 2);
+            if (k.has("tapado")) tapado[c] = lista(k.getJSONArray("tapado"), TX * TY);
         }
         JSONObject u = j.optJSONObject("costuras");
         for (int e = 0; u != null && e < 4; e++) if (u.has(ESQUINA[e])) {
@@ -75,6 +79,15 @@ final class Calibracion {
         float borde = Math.min(Math.min(o[0], W - o[0]), Math.min(o[1], H - o[1]));
         o[2] = Math.max(0, Math.min(1, borde / 40)) * (float) Math.max(0, Math.min(1, (1.62 - th) / 0.12));
         return o[2] > 0;
+    }
+
+    /** Cuánto sirve ese píxel (0 a 1): casi nada donde la cámara se ve tapada por el propio carro, para que ahí ponga la imagen la cámara vecina. */
+    float libre(int c, float px, float py) {
+        float[] t = tapado[c];
+        if (t == null) return 1;
+        float x = Math.max(0, Math.min(TX - 1.001f, px / W * (TX - 1))), y = Math.max(0, Math.min(TY - 1.001f, py / H * (TY - 1)));
+        int i = (int) x, j = (int) y, p = j * TX + i; float a = x - i, b = y - j;
+        return Math.max(.0005f, (t[p] * (1 - a) + t[p + 1] * a) * (1 - b) + (t[p + TX] * (1 - a) + t[p + TX + 1] * a) * b);
     }
 
     private static void deformar(float[] d, float[] o) {

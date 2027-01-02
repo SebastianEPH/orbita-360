@@ -109,6 +109,7 @@ public final class Menu extends Activity {
 
     private void cambio(String k) {
         Servicio s = Servicio.yo;
+        if (k.equals("cam_activa")) { aj.poner("cam_choca", false); if (s != null && s.cam != null) s.cam.deNuevo(); }
         if (s != null && (k.equals("grabar") || k.equals("minutos") || k.equals("calidad"))) s.grabarSiToca();
     }
 
@@ -187,7 +188,7 @@ public final class Menu extends Activity {
         elegir("Direccionales: solo por debajo de", null, "abrir_hasta", new int[]{0, 10, 15, 20, 30, 40, 60}, new String[]{"Cualquier velocidad", "10 km/h", "15 km/h", "20 km/h", "30 km/h", "40 km/h", "60 km/h"});
         si("Al ir despacio", "Con la palanca en D: para estacionarse, pasar por lugares estrechos o el tráfico. Si la quitas, no vuelve a salir hasta pasar la velocidad de más abajo", "abrir_lento");
         elegir("Ir despacio: abrir por debajo de", null, "lento_abre", new int[]{5, 7, 10, 15}, new String[]{"5 km/h", "7 km/h", "10 km/h", "15 km/h"});
-        elegir("Cerrar al pasar de", "En D. También si la abriste tú", "lento_cierra", new int[]{15, 20, 25, 30, 40}, new String[]{"15 km/h", "20 km/h", "25 km/h", "30 km/h", "40 km/h"});
+        elegir("Cerrar al pasar de", "En D, cuando se abrió sola. Si la abriste tú, se queda hasta que la quites", "lento_cierra", new int[]{15, 20, 25, 30, 40}, new String[]{"15 km/h", "20 km/h", "25 km/h", "30 km/h", "40 km/h"});
         elegir("Si la quitas, volver a activarla al pasar de", null, "lento_rearma", new int[]{25, 30, 40, 50, 60}, new String[]{"25 km/h", "30 km/h", "40 km/h", "50 km/h", "60 km/h"});
         si("Con las luces de emergencia", "Muestra la cámara de atrás", "abrir_emergencia");
         si("Al abrir una puerta", null, "abrir_puerta");
@@ -198,6 +199,7 @@ public final class Menu extends Activity {
         elegir("Si nadie la toca", null, "permanencia", new int[]{0, 1, 5, 10}, new String[]{"Queda abierta", "1 minuto", "5 minutos", "10 minutos"});
         titulo("Grabación");
         si("Grabar siempre", "Un video por cámara, los cuatro a la vez · " + al.espacio(), "grabar");
+        si("Quinta cámara (Cam)", "La de la cabina. Apagada, ni se abre ni graba", "cam_activa");
         elegir("Empezar a grabar", "Después de encender la radio, para que arranque más rápido", "espera_grabar", new int[]{0, 10, 20, 40, 60}, new String[]{"De inmediato", "A los 10 segundos", "A los 20 segundos", "A los 40 segundos", "Al minuto"});
         elegir("Duración de cada video", null, "minutos", new int[]{1, 3, 5, 10}, new String[]{"1 minuto", "3 minutos", "5 minutos", "10 minutos"});
         elegir("Calidad", null, "calidad", new int[]{5, 8, 12}, new String[]{"Normal, 2,2 GB por hora", "Alta, 3,6 GB por hora", "Máxima, 5,4 GB por hora"});

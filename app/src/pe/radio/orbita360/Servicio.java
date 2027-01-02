@@ -28,7 +28,7 @@ public final class Servicio extends Service implements SensorEventListener {
     private static final String CONTACTO = "com.nwd.action.ACTION_MCU_STATE_CHANGE", CANAL = "orbita360";
 
     /** Lo que la pantalla necesita saber. */
-    interface Pantalla { void carro(Auto a); void ir(int boton); void alFondo(); void estado(); void calibrada(Calibracion k); void imagen(); /** Solo en 1080p: ya llega la imagen de esa cámara. */ void una(int camara); }
+    interface Pantalla { void carro(Auto a); void ir(int boton); /** Guarda la vista que eligió la persona, antes de que el carro la cambie. */ void recordar(); /** La vuelve a poner. */ void volver(); void alFondo(); void estado(); void calibrada(Calibracion k); void imagen(); /** Solo en 1080p: ya llega la imagen de esa cámara. */ void una(int camara); }
 
     /** Cómo se muestra la cámara cuando el carro lo pide. El launcher pone el suyo; si no hay, se abre la pantalla propia. */
     public interface Abridor { void abrir(); }
@@ -242,6 +242,8 @@ public final class Servicio extends Service implements SensorEventListener {
     // ======================= pantalla =======================
     void conectar(Pantalla p) {
         pantalla = p;
+        if (pendiente < 0 && !abiertaPorCarro && !pausada) { reglas.aMano(); Registro.anotar("abierta a mano: no se quita sola"); }
+        pausada = false;
         if (camara != null) camara.mostrar(true);
         p.carro(auto);
         if (pendiente >= 0) { p.ir(pendiente); pendiente = -1; }
@@ -249,11 +251,16 @@ public final class Servicio extends Service implements SensorEventListener {
         p.estado();
     }
     /** Se abrió una ventana de ajustes encima: al volver sigue todo igual. */
-    void pausar(Pantalla p) { if (pantalla == p) { pantalla = null; if (camara != null) camara.mostrar(false); } }
+    private boolean pausada, cambiada;
+    void pausar(Pantalla p) { if (pantalla == p) { pantalla = null; pausada = true; if (camara != null) camara.mostrar(false); } }
     void desconectar(Pantalla p) { if (pantalla == p) { pantalla = null; mirar(Calibracion.TRA); if (camara != null) camara.mostrar(false); ui.removeCallbacks(alFondo);
-        if (reglas.actual() != Reglas.Regla.NADA) { Registro.anotar("la persona quitó la cámara (" + reglas.porque() + ")"); reglas.quitar(); }
+        abiertaPorCarro = cambiada = false;
+        if (reglas.actual() != Reglas.Regla.NADA) Registro.anotar("la persona quitó la cámara (" + reglas.porque() + ")");
+        reglas.quitar();
     } }
     /** La persona tocó algo: la pantalla ya no se cierra sola al terminar la maniobra. */
+    /** Eligió una vista: esa es la suya, aunque el carro la hubiera cambiado. */
+    void eligio() { cambiada = false; }
     void tocada() { abiertaPorCarro = false; ui.removeCallbacks(alFondo); }
 
     private final Runnable alFondo = () -> { if (pantalla != null && reglas.actual() == Reglas.Regla.NADA) { abiertaPorCarro = false; pantalla.alFondo(); } };
@@ -357,7 +364,13 @@ public final class Servicio extends Service implements SensorEventListener {
         Registro.anotar("regla " + d.regla + " · " + d.porque + (d.porque.startsWith("Terminó la maniobra") ? " · velocidad máxima durante la maniobra: " + Math.round(reglas.maxima) + " km/h" : ""));
         ui.removeCallbacks(alFondo);
         if (d.regla != Reglas.Regla.NADA) {
-            if (pantalla != null) { if (d.vista != Reglas.MISMA && (d.regla != Reglas.Regla.DESPACIO || antes != Reglas.Regla.NADA)) pantalla.ir(d.vista); return; }   // abierta a mano y yendo despacio: no se le cambia la vista
+            if (pantalla != null) {
+                boolean mano = reglas.abiertaAMano();
+                if (mano && (d.regla == Reglas.Regla.DESPACIO || d.regla == Reglas.Regla.MANIOBRA && !cambiada)) { devolverVista(); return; }   // abierta a mano y yendo despacio: no se le cambia la vista
+                if (d.vista == Reglas.MISMA || d.regla == Reglas.Regla.DESPACIO && antes == Reglas.Regla.NADA) return;
+                if (mano && !cambiada) { cambiada = true; pantalla.recordar(); }
+                pantalla.ir(d.vista); return;
+            }
             if (!reglas.puedeAbrir() || d.vista == Reglas.MISMA) return;
             pendiente = d.vista; abiertaPorCarro = true;
             if (abridor != null) { abridor.abrir(); return; }
@@ -365,10 +378,13 @@ public final class Servicio extends Service implements SensorEventListener {
             return;
         }
         pendiente = -1;
+        if (reglas.abiertaAMano()) { devolverVista(); return; }
         boolean cierra = abiertaPorCarro || d.cerrarSiempre;
         if (pantalla != null && (!cierra || d.cerrarEn > 1000)) pantalla.ir(Vistas.ADELANTE);
         if (cierra) ui.postDelayed(alFondo, Math.max(0, d.cerrarEn));
     }
+    /** Lo que pidió el carro terminó: vuelve la vista que había elegido la persona. */
+    private void devolverVista() { if (cambiada && pantalla != null) { cambiada = false; pantalla.volver(); } }
 
     /** Qué regla manda ahora y la lista completa, para verlas desde la vista previa. */
     public static String reglasJson() {

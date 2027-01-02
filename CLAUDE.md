@@ -30,6 +30,8 @@ App de cámara 360 propia para la autorradio del dueño (NWD K4811, Unisoc UIS85
 - **Debajo del carro** (pedido del dueño): imagen real hasta el contorno, con las esquinas redondeadas (`Escena.ESQUINA`; un rectángulo se veía falso y tapaba piso que las cámaras sí ven); adentro, donde ninguna cámara ve, una sombra (`Escena.sombra`). Antes se reflejaba el piso y un gato salía con dos caras: **no volver a copiar imagen**. Pendiente: piso guardado mientras avanza.
 - **Uniones y deformación** (opcionales en `calibracion.json`): `costuras` = {esquina: [ángulo, ancho]} (0 hacia el costado, 90 hacia adelante o atrás; sin eso, 45 y 22) y `deformacion` en cada cámara (17 × 10 puntos, en píxeles).
   Un objeto alto cerca de una esquina solo sale entero si la unión no lo cruza. `Calibracion.java` y `../config-360-rav4/auto/fotos.py` deben calcular lo mismo.
+- **Carro en la imagen** (`tapado` en cada cámara, 65 × 37, opcional; `Calibracion.libre`): qué parte es parachoques, espejo, puerta o borde negro del lente. En las uniones ahí pone la imagen la cámara vecina, y si ninguna ve, cielo. Sale de los videos (`../config-360-rav4/auto/video/tapado.py`).
+- **Cielo** en todas las vistas 3D, no solo «en su sitio»: antes la vista 3D del botón terminaba arriba en un borde negro dentado.
 - **Vista 3D**: la pared del tazón que queda entre quien mira y el carro no se dibuja (pedido del dueño: le tapaba lo de adentro).
 - **Modo test** (`Prueba`, ajuste `modo_test`, menú → Avanzado): botón «Guardar» en la cámara. Cada toque crea `OrbitaPruebas/<fecha_hora>/` en el USB: `pantalla.jpg` (lo que se veía), `foto_0001.jpg` (las 4 apiladas; `fotos.py` abre la carpeta tal cual),
   `camara_*.jpg`, `frame_0` sin pérdida, `calibracion.json`, `datos.json` (velocidad, palanca, puertas: los espejos llevan cámara) y 14 vistas ya unidas, 8 de ellas en 3D cada 45°. Con el carro andando o en reversa no recorre las vistas, para no cambiarle la pantalla
@@ -41,6 +43,8 @@ App de cámara 360 propia para la autorradio del dueño (NWD K4811, Unisoc UIS85
 - **Iconos**: se leen del APK original instalado en la radio (`getResourcesForApplication`); si no está, `Iconos` los dibuja. No copiar los originales aquí.
 - **Grabación** (pedido del dueño): un video por cámara, los cuatro con los mismos cuadros. Cada tramo es una carpeta `video/<fecha>/<hora>/` con `adelante.ts`, `atras.ts`, `izquierda.ts`, `derecha.ts` y la `calibracion.json`
   del momento; protegido = `_protegido` al final del nombre. `Grabador` recibe la imagen por el procesador (`ImageReader`) para no cargar la tarjeta gráfica, y empieza 20 s después de encender (`espera_grabar`). Tres fallos y se deja.
+- **Nunca escribir en la memoria desde el hilo que recibe la imagen** (error grave del 02-01-2027): el USB se queda a ratos de 1 a 4 s sin aceptar datos; el grabador esperaba, la cámara se quedaba sin dónde poner la imagen y se congelaban los videos **y la pantalla**, cada 5 a 25 s.
+  Ahora `Grabador.disco` escribe, crea carpetas y mira el espacio en su hilo, con hasta 28 MB en espera. Al terminar cada video el registro dice cuántas demoras hubo. Probado en el emulador trabando la escritura 2,5 s cada 8: antes, cortes de 2,53 s; ahora, 0,07 s. Falta confirmarlo en el carro.
 - **Reproducción**: `Reproductor` (un solo reloj para los cuatro) + `Escena.videos`: 4 cámaras, de a una, desde arriba o en 3D girando con el dedo, armado en el momento con la calibración de la carpeta.
   Las texturas se crean al dibujar el primer cuadro: si se crean antes, las cuatro quedan con el número 0 y muestran la misma cámara.
 - El codificador del emulador mezcla basura de la pantalla en los videos: no sirve para juzgar la imagen grabada (cada archivo alterna al azar las cuatro cámaras y trozos de pantalla). Por eso ahí no se graba (`Camara.GRABA`); para probar el reproductor, poner videos hechos con ffmpeg en `…/files/video/<fecha>/<hora>/`.
@@ -78,7 +82,8 @@ La imagen entera, estirada a lo alto hasta llenar el recuadro de 853×800, sin r
 **Todo está en `Reglas.java`** (pedido del dueño: en un solo lugar, para poder verlo). Sin Android; `Servicio.decidir` solo obedece. No repartir condiciones por otros archivos. Al cambiar una regla: actualizar el comentario de arriba del archivo,
 agregar el caso a `pruebas/ReglasPrueba.java` y correr `pruebas/reglas.sh`. En la vista previa del launcher (lite.html → «Reglas») se ve cuál manda y por qué.
 - **Maniobra** (salir de la cochera): empieza con la primera R y aguanta N, D, R las veces que haga falta. Termina en P **con el freno de mano puesto**, al poner el freno de mano estando ya en N, o al pasar de 15 km/h.
-- **Al pasar de 25 km/h en D se va siempre**, también si la abrió la persona (mismo número que «Cerrar al pasar de»).
+- **Si la abrió la persona, no se quita sola nunca** (pedido del dueño, 02-01-2027: se le iba en plena marcha por la regla de los 25 km/h): solo la quita ella, o apagar el carro. La reversa y las direccionales cambian la vista mientras duran y después vuelve la suya (`Pantalla.recordar` y `volver`).
+  Si la abrió el carro, al pasar de 25 km/h en D se va.
 - **Neutro no cambia nada** (pedido del dueño): pasar a N no abre, ni cierra, ni cambia la vista, aunque el freno de mano ya esté puesto (antes eso la cerraba al ir de R a D).
 
 ## Informe para revisar (pedido del dueño: con un botón, nunca solo)

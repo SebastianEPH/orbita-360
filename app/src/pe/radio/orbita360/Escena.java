@@ -313,7 +313,7 @@ public final class Escena {
     private boolean luzPedida;
 
     private void medirLuz(long t) {
-        if (sitio == null || video != null || ultimo == 0) return;
+        if (sitio == null && !Vistas.tresD(vista) || video != null || ultimo == 0) return;
         if (luzNueva) { luzNueva = false; luz.olvidar(); luzPedida = false; luzT = 0; }
         if (luzPedida) {
             // se pide en un cuadro y se recoge después: pedirla y esperarla ahí mismo detendría a la tarjeta gráfica
@@ -462,8 +462,8 @@ public final class Escena {
     private static Gl.Hecha cielo(Calibracion c, float[] xyz, int nx, int ny) {
         float[] v = new float[nx * ny * 6], w = new float[4], o = new float[3];
         for (int i = 0; i < nx * ny; i++) {
-            float x = xyz[i * 3], y = xyz[i * 3 + 1], z = xyz[i * 3 + 2], s = 0, h = 0;
-            if (z > 0) { pesos(c, x, y, w); for (int k = 0; k < 4; k++) { c.punto(k, x, y, z, o); s += w[k] * o[2]; h += w[k]; } s /= h; } else s = 1;
+            float x = xyz[i * 3], y = xyz[i * 3 + 1], z = xyz[i * 3 + 2], s = 0;
+            if (z > 0) { pesos(c, x, y, w); for (int k = 0; k < 4; k++) if (w[k] > 0) { c.punto(k, x, y, z, o); s = Math.max(s, o[2] * c.libre(k, o[0], o[1])); } } else s = 1;
             float b = Math.max(0, Math.min(1, (ny - 1 - i / nx) / 14f)), q = Math.min(b * b * (3 - 2 * b), Math.max(0, Math.min(1, (s - .1f) / .8f)));
             System.arraycopy(xyz, i * 3, v, i * 6, 3); v[i * 6 + 5] = 1 - q;
         }
@@ -491,7 +491,7 @@ public final class Escena {
         for (int i = 0; i < n; i++) {
             float x = xyz[i * 3], y = xyz[i * 3 + 1], z = xyz[i * 3 + 2], s = 0;
             if (mezcla) pesos(c, x, y, w); else Arrays.fill(w, 1);
-            for (int k = 0; k < 4; k++) { if (mezcla) relleno(c, k, x, y, lugar); else { lugar[0] = x; lugar[1] = y; } c.punto(k, lugar[0], lugar[1], z, o); w[k] *= o[2]; s += w[k]; int p = (i * 4 + k) * 3; foto[p] = Calibracion.s(o[0]); foto[p + 1] = Calibracion.t(k, o[1]); foto[p + 2] = w[k]; }
+            for (int k = 0; k < 4; k++) { if (mezcla) relleno(c, k, x, y, lugar); else { lugar[0] = x; lugar[1] = y; } c.punto(k, lugar[0], lugar[1], z, o); w[k] *= mezcla ? o[2] * c.libre(k, o[0], o[1]) : o[2]; s += w[k]; int p = (i * 4 + k) * 3; foto[p] = Calibracion.s(o[0]); foto[p + 1] = Calibracion.t(k, o[1]); foto[p + 2] = w[k]; }
             if (mezcla && s > 0) for (int k = 0; k < 4; k++) foto[(i * 4 + k) * 3 + 2] = foto[(i * 4 + k) * 3 + 2] / s;
         }
         float[] v = new float[n * 6];
@@ -724,6 +724,7 @@ public final class Escena {
         Matrix.frustumM(P, 0, -w, w, -h, h, n, 50);
         Matrix.setLookAtM(V, 0, x, y, z, mx, my, mira[2], 0, 0, 1);
         Matrix.multiplyMM(PV, 0, P, 0, V, 0);
+        if (luz.tono >= 0) { GLES30.glClearColor(luz.gris * aparece, luz.gris * aparece, luz.gris * aparece, 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT); }
         unir(centro, PV);
         alrededor(c, x, y, z);
     }
@@ -733,8 +734,7 @@ public final class Escena {
         // la pared del tazón que queda entre quien mira y el carro se ve por afuera: no se dibuja, para que no tape lo de adentro
         GLES30.glEnable(GLES30.GL_CULL_FACE); GLES30.glCullFace(GLES30.GL_BACK); GLES30.glFrontFace(GLES30.GL_CW);
         unir(tazon, PV);
-        float[] s = sitio;
-        if (s != null && cielo != null) {
+        if (cielo != null && luz.tono >= 0) {
             mezclar(); GLES30.glUseProgram(progL);
             GLES30.glUniformMatrix4fv(Gl.u(progL, "m"), 1, false, PV, 0); GLES30.glUniform4f(Gl.u(progL, "c"), luz.gris, luz.gris, luz.gris, 1);
             cielo.dibujar();
