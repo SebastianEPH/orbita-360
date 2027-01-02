@@ -14,6 +14,18 @@ for l in open(os.path.join(base, "obd.txt"), errors="replace"):
     elif m[4] == "3BC" and len(b) > 1 and b[1] in M: ev.append((t, "marcha", M[b[1]]))
     elif m[4] == "614" and len(b) > 3: ev.append((t, "direccional", {1: "Izquierda", 2: "Derecha"}.get(b[3] >> 4 & 3, "Apagada")))
     elif m[4] == "224" and b: ev.append((t, "freno", bool(b[0] >> 5 & 1)))
+def carro(t0):
+    r = {"velocidad": 0, "marcha": "D", "direccional": "Apagada", "freno": False}
+    for t, k, v in ev:
+        if t <= t0: r[k] = v
+    return r
+# las fotos que se tomaron manejando (2 × 2: adelante, atrás, izquierda, derecha) → apiladas como las entrega la radio
+FOTOS = os.path.join(AQUI, "../fotos"); os.makedirs(FOTOS, exist_ok=True)
+for f in sorted(glob.glob(os.path.join(base, "foto/*/*.jpg"))):
+    n = os.path.basename(f)[:-4]; h = list(map(int, n.split("-"))); s = os.path.join(FOTOS, n)
+    json.dump(carro(h[0] * 3600 + h[1] * 60 + h[2]), open(s + ".json", "w"))
+    if not os.path.exists(s + ".png"): subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f, "-filter_complex", "[0]split=4[a][b][c][d];[a]crop=1280:720:1280:0[t];[b]crop=1280:720:0:720[i];[c]crop=1280:720:1280:720[e];[d]crop=1280:720:0:0[f];[t][i][e][f]vstack=4", "-frames:v", "1", s + ".png"], check=True)
+    if not os.path.exists(s + ".jpg"): subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f, "-vf", "scale=240:-1", s + ".jpg"], check=True)
 for a in sys.argv[2:]:
     n, tr = a.split("="); d = glob.glob(os.path.join(base, "video/*", tr))[0]; h = list(map(int, tr[:8].split("-"))); t0 = h[0] * 3600 + h[1] * 60 + h[2] + RELOJ
     antes = {"velocidad": 0, "marcha": "D", "direccional": "Apagada", "freno": False}
