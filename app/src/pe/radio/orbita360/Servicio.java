@@ -71,8 +71,8 @@ public final class Servicio extends Service implements SensorEventListener {
         startForeground(1, aviso("Iniciando"));
         Registro.iniciar(this);
         aj = new Ajuste(this);
-        // el driver de prueba se va al reiniciar la radio: se vuelve a lo de siempre
-        if (aj.num("tipo_camara") == Tipo.CUATRO_1080 && !Tipo.ofrece(this, Tipo.de(aj).ancho, Tipo.de(aj).alto)) { aj.poner("tipo_camara", 0); Registro.anotar("el driver de prueba ya no está: se vuelve a 720p"); }
+        // el 360 es siempre de 720p (decisión del dueño, 02-01-2027). Si quedó guardado un modo de 1080p de las pruebas, se quita: encendía sin 360
+        if (aj.num("tipo_camara") > 3) { aj.poner("tipo_camara", 0); Registro.anotar("quedaba guardado un modo de 1080p: se vuelve a 720p con 360"); }
         tipo = Tipo.de(aj);
         almacen = new Almacen(this);
         cal = almacen.cargar();

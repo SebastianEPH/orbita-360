@@ -170,12 +170,8 @@ public final class Menu extends Activity {
     private void driver() { startActivity(new Intent(this, PruebaCamara.class).putExtra("flujo", true)); }
 
     private void tipoDeCamara() {
-        TextView x = texto(Tipo.de(aj).cual == Tipo.CUATRO_1080 ? "1080p, las 4  ▾" : Tipo.de(aj).juntas ? "720p, con 360  ▾" : "1080p, de a una  ▾", 19, AZUL);
-        fila("Tipo de cámara", "En uso: " + Tipo.de(aj).nombre() + ". La radio no lo detecta sola: tiene que ser el de las cámaras conectadas", x).setOnClickListener(q -> new Cuadro(this).elegir("Tipo de cámara", Tipo.NOMBRE, Tipo.de(aj).cual, i -> {
-            if (i == Tipo.CUATRO_1080 && !Tipo.ofrece(this, Tipo.de(aj).cual == i ? Tipo.de(aj).ancho : 1920, 4320)) { new Cuadro(this).aviso("Primero instala el driver", "Las 4 cámaras de 1080p juntas necesitan el driver nuevo. Se quita al reiniciar la radio.", "Instalar driver", this::driver, "Cancelar"); return; }
-            Runnable poner = () -> { aj.poner("tipo_camara", i); Servicio s = Servicio.yo; if (s != null) s.cambiarTipo(); abrir(pagina); };
-            if (new Tipo(i).juntas || !Tipo.de(aj).juntas) poner.run();
-            else new Cuadro(this).aviso("Una cámara a la vez", "Con el driver original, la radio recibe las cámaras de 1080p de a una. Podrás ver adelante, atrás, izquierda o derecha, pero no la vista desde arriba, el 3D, las llantas ni la grabación.\n\nElígelo solo si las cámaras conectadas son de 1080p: con las de 720p no se vería nada.", "Usar 1080p", poner, "Cancelar");
+        fila("Tipo de cámara", "En uso: " + Tipo.de(aj).nombre() + ". Tiene que ser el de las cámaras conectadas", texto("720p, con 360  ▾", 19, AZUL)).setOnClickListener(q -> new Cuadro(this).elegir("Tipo de cámara", java.util.Arrays.copyOf(Tipo.NOMBRE, 4), Tipo.de(aj).cual, i -> {   // las de 1080p no se ofrecen
+            aj.poner("tipo_camara", i); Servicio s = Servicio.yo; if (s != null) s.cambiarTipo(); abrir(pagina);
         }));
     }
 
