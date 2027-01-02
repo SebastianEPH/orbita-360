@@ -53,7 +53,7 @@ public final class PruebaCamara extends Activity {
     private static final int TEXTO = 0xFFF0F3F5, TENUE = 0xFF9AA5AD, CAJA = 0xFF191D20, AZUL = 0xFF1E8CFF, VERDE = 0xFF137A43, ROJO = 0xFFA32B22;
 
     /** Lo que pasó en un intento. */
-    private static final class Resultado { String tam = "", reg = ""; int alto, buenas; int entrada; String modo, nombre, senal = "", falla; int cuadros; float luz, contraste, parecido; byte[] jpg;
+    static final class Resultado { String tam = "", reg = ""; int alto, buenas; int entrada; String modo, nombre, senal = "", falla; int cuadros; float luz, contraste, parecido; byte[] jpg;
         /** Con contraste y con filas vecinas parecidas: una imagen, no una pantalla lisa ni ruido. */
         boolean seVe() { return cuadros > 0 && contraste > 10 && parecido < .6f; } }
 
@@ -86,7 +86,7 @@ public final class PruebaCamara extends Activity {
         i.addView(ar, new LinearLayout.LayoutParams(px(736), -2));
         FrameLayout m = new FrameLayout(this); m.setBackground(caja(CAJA, 14));
         imagen = new ImageView(this); m.addView(imagen, new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(px(736), px(414)); lm.topMargin = px(14); i.addView(m, lm);
+        LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(px(736), px(flujo ? 250 : 414)); lm.topMargin = px(14); i.addView(m, lm);
         estado = texto("Antes de empezar:\n1. Con el carro apagado, desconecta las cuatro cámaras y conecta solo la que quieres probar, en cualquiera de las cuatro entradas.\n2. Enciende, deja la palanca en P y toca «Una cámara». Tarda entre 1 y 2 minutos.", 18, TENUE);
         estado.setPadding(0, px(14), 0, px(14)); i.addView(estado, new LinearLayout.LayoutParams(px(736), 0, 1));
         LinearLayout f = new LinearLayout(this);
@@ -95,7 +95,7 @@ public final class PruebaCamara extends Activity {
         cuatro = boton(flujo ? "Paso 2 · Probar las 4 cámaras" : "Las 4 en 1080p", AZUL); cuatro.setOnClickListener(x -> { if (!corre) empezarCuatro(); }); f.addView(cuatro);
         ver = boton("Ver en 360", VERDE); ver.setVisibility(View.GONE); f.addView(ver);
         if (flujo) { f.setOrientation(LinearLayout.VERTICAL); for (TextView bp : new TextView[]{driver, cuatro, ver}) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(560), px(74)); lp.bottomMargin = px(12); bp.setLayoutParams(lp); bp.setTextSize(22); } }
-        if (flujo) { TextView mas = boton("Más opciones", 0xFF2A3035); mas.setOnClickListener(x -> startActivity(new android.content.Intent(this, Menu.class).putExtra("pagina", "Avanzado"))); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(560), px(60)); lp.topMargin = px(6); mas.setLayoutParams(lp); mas.setTextSize(18); f.addView(mas); }
+        if (flujo) { TextView mas = boton("Más opciones", 0xFF2A3035); mas.setOnClickListener(x -> startActivity(new android.content.Intent(this, Menu.class).putExtra("pagina", "Avanzado"))); TextView atras = boton("Cámara de atrás", AZUL); atras.setOnClickListener(x -> { if (!corre) startActivity(new Intent(this, PruebaAtras.class)); }); LinearLayout dos = new LinearLayout(this); for (TextView bd : new TextView[]{atras, mas}) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(272), px(60)); lp.rightMargin = px(16); lp.bottomMargin = px(12); bd.setLayoutParams(lp); bd.setTextSize(18); dos.addView(bd); } f.addView(dos); }
         TextView s = boton("Salir", 0xFF2A3035); s.setOnClickListener(x -> finish()); f.addView(s);
         i.addView(f);
         v.addView(i, new LinearLayout.LayoutParams(-2, -1));
@@ -120,7 +120,7 @@ public final class PruebaCamara extends Activity {
         super.onWindowFocusChanged(si);
         if (si) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
     }
-    private static volatile boolean viendo;
+    static volatile boolean viendo;
     /** Mientras se ve, el launcher no pone encima su aviso de puertas: al cambiar cámaras hay puertas abiertas. */
     public static boolean seVe() { return viendo; }
     @Override protected void onStart() { super.onStart(); viendo = true; }
@@ -130,7 +130,7 @@ public final class PruebaCamara extends Activity {
     private void decir(String s) { runOnUiThread(() -> estado.setText(s)); }
 
     /** Por qué no se puede probar ahora; null si se puede. */
-    private static String impide() {
+    static String impide() {
         Servicio s = Servicio.yo;
         if (s == null) return null;
         if (s.auto.reversa()) return "Está en reversa";
@@ -409,7 +409,7 @@ public final class PruebaCamara extends Activity {
         return p.get(5, TimeUnit.SECONDS);
     }
 
-    private static YuvImage copiar(Image i) {
+    static YuvImage copiar(Image i) {
         int w = i.getWidth(), al = i.getHeight();
         Image.Plane[] p = i.getPlanes();
         ByteBuffer y = p[0].getBuffer(), u = p[1].getBuffer(), v = p[2].getBuffer();
@@ -420,7 +420,7 @@ public final class PruebaCamara extends Activity {
         return new YuvImage(n, ImageFormat.NV21, w, al, null);
     }
 
-    private static void medir(Resultado x, YuvImage f) {
+    static void medir(Resultado x, YuvImage f) {
         byte[] n = f.getYuvData(); int w = f.getWidth(), al = f.getHeight(), c = 0; double s = 0, s2 = 0, dif = 0;
         for (int j = 8; j < al - 8; j += 8) for (int i = 8; i < w - 8; i += 8) { int a = n[j * w + i] & 255, b = n[(j + 2) * w + i] & 255; s += a; s2 += a * a; dif += Math.abs(a - b); c++; }
         if (al > 2000) {   // las cuatro apiladas: cuántas se entienden
