@@ -106,7 +106,7 @@ public final class PruebaAtras extends Activity {
     private File fotoDefecto() { return new File(getFilesDir(), "atras_defecto.jpg"); }
     private String porDefecto() { return "★  POR DEFECTO: entrada " + p().getInt("entrada", 0) + " · " + p().getString("nombre", ""); }
     private void dejar() {
-        p().edit().putInt("entrada", entrada).putString("modo", modo).putString("nombre", nombre).putBoolean("defecto", true).commit();
+        p().edit().putInt("entrada", entrada).putString("modo", modo).putString("nombre", nombre).putBoolean("defecto", true).remove("recorte_x").remove("recorte_ancho").remove("recorte_de").commit();
         if (foto != null) try { Almacen.escribir(fotoDefecto(), foto); } catch (java.io.IOException e) { Registro.falla("foto de la cámara por defecto", e); } else fotoDefecto().delete();
         Registro.anotar("cámara de atrás por defecto: entrada " + entrada + " · " + modo);
     }
@@ -261,12 +261,12 @@ public final class PruebaAtras extends Activity {
         CompletableFuture<SurfaceTexture> lista = new CompletableFuture<>();
         runOnUiThread(() -> {
             pantalla = new TextureView(this);
-            java.util.Arrays.fill(puesto, 0);
+            giro.olvidar();
             pantalla.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
                 @Override public void onSurfaceTextureAvailable(SurfaceTexture s, int w, int a) { lista.complete(s); }
                 @Override public void onSurfaceTextureSizeChanged(SurfaceTexture s, int w, int a) { }
                 @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture s) { return false; }   // la suelta quien la usa, después de cerrar la cámara
-                @Override public void onSurfaceTextureUpdated(SurfaceTexture s) { derecha(s); }
+                @Override public void onSurfaceTextureUpdated(SurfaceTexture s) { if (pantalla != null) giro.enderezar(pantalla, s); }
             });
             int w = raiz.getWidth(); raiz.addView(pantalla, new FrameLayout.LayoutParams(w, w * 9 / 16, Gravity.CENTER));
             for (int i = 0; i < raiz.getChildCount() - 1; i++) raiz.getChildAt(i).setVisibility(View.INVISIBLE);
@@ -297,7 +297,7 @@ public final class PruebaAtras extends Activity {
     private Bitmap tomar() {
         Bitmap b = pantalla.getBitmap(ancho(modo), alto(modo)); if (b == null) return null;
         Bitmap r = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
-        new android.graphics.Canvas(r).drawBitmap(b, deshacer(b.getWidth(), b.getHeight()), new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+        new android.graphics.Canvas(r).drawBitmap(b, giro.matriz(b.getWidth(), b.getHeight()), new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
         b.recycle(); return r;
     }
     private void capturar() {
@@ -316,20 +316,7 @@ public final class PruebaAtras extends Activity {
         }, "captura-atras").start();
     }
 
-    private final float[] giro = new float[16], puesto = new float[16];
-    /** Android gira la imagen según lo que declara la cámara, y en esta radio eso la deja de lado: se deshace, para verla tal como llega. */
-    private void derecha(SurfaceTexture s) {
-        if (pantalla == null) return;
-        s.getTransformMatrix(giro);
-        if (java.util.Arrays.equals(giro, puesto)) return;
-        System.arraycopy(giro, 0, puesto, 0, 16);
-        pantalla.setTransform(deshacer(pantalla.getWidth(), pantalla.getHeight())); pantalla.invalidate();
-    }
-    private android.graphics.Matrix deshacer(float w, float a) {
-        float[] g = puesto; android.graphics.Matrix m = new android.graphics.Matrix();
-        m.setValues(new float[]{g[0], -g[4] * w / a, w * (g[4] + g[12]), g[1] * a / w, -g[5], a * (g[5] + g[13]), 0, 0, 1});
-        return m;
-    }
+    private final Giro giro = new Giro();
 
     // ======================= una cámara abierta =======================
     private final class Toma {

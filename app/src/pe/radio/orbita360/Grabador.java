@@ -26,6 +26,7 @@ final class Grabador {
 
     /** En el orden de {@link Calibracion}: delantera, trasera, izquierda, derecha. */
     static final String[] NOMBRE = {"adelante.ts", "atras.ts", "izquierda.ts", "derecha.ts"};
+    private static final String[] UNA = {"cam.ts"};
     private static final int CADA_MS = 48;   // unos 20 cuadros por segundo
 
     private final Almacen almacen;
@@ -50,7 +51,18 @@ final class Grabador {
     private final Tramo[] en = new Tramo[4];
     private final Ts[] ts = new Ts[4];
 
-    Grabador(Almacen a, Ajuste aj, Aviso aviso) { almacen = a; this.aj = aj; this.aviso = aviso; hilo.start(); h = new Handler(hilo.getLooper()); for (int k = 0; k < 4; k++) libres[k] = new ArrayDeque<>(); }
+    /** Cuántas cámaras trae la imagen: las cuatro apiladas, o una sola ({@link CamAparte}). */
+    private final int n; private final String quien;
+    /** Con una sola: qué columnas se graban. 0 = todas. */
+    private int corteX, corteAncho;
+    /** Cuándo llegó el último cuadro, se grabe o no. */
+    volatile long llego;
+    void recortar(int x, int w) { corteX = x; corteAncho = w; }
+    /** La persona cambió algo: se vuelve a intentar. */
+    void perdonar() { h.post(() -> fallas = 0); }
+
+    Grabador(Almacen a, Ajuste aj, Aviso aviso) { this(a, aj, false, aviso); }
+    Grabador(Almacen a, Ajuste aj, boolean una, Aviso aviso) { n = una ? 1 : 4; quien = una ? "Cam · " : ""; almacen = a; this.aj = aj; this.aviso = aviso; hilo.start(); h = new Handler(hilo.getLooper()); for (int k = 0; k < 4; k++) libres[k] = new ArrayDeque<>(); }
 
     private final Runnable otraVez = this::preparar;
 
@@ -66,7 +78,7 @@ final class Grabador {
     private void preparar() {
         h.removeCallbacks(otraVez);
         if (!quiere || rendido()) return;
-        if (estado == Estado.GRABANDO) { int c = aj.num("calidad"); if (c != calidad && cod != null) { calidad = c; for (MediaCodec m : cod) pedir(m, MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, c * 250000); } return; }
+        if (estado == Estado.GRABANDO) { int c = aj.num("calidad"); if (c != calidad && cod != null) { calidad = c; for (MediaCodec m : cod) pedir(m, MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bits(c)); } return; }
         Estado e = almacen.destino() == null ? Estado.SIN_MEMORIA : !almacen.hacerSitio() ? Estado.SIN_ESPACIO : Estado.GRABANDO;
         if (e != Estado.GRABANDO) { soltar(); h.postDelayed(otraVez, 10000); } else desde = System.currentTimeMillis();
         pon(e);
@@ -74,14 +86,16 @@ final class Grabador {
 
     private static void pedir(MediaCodec c, String k, int v) { Bundle b = new Bundle(); b.putInt(k, v); try { c.setParameters(b); } catch (IllegalStateException e) { } }
 
+    private int bits(int c) { return c * (n == 1 ? 500000 : 250000); }   // una sola es de 1080p
+
     private void crear(int w, int al) throws Exception {
         long t = SystemClock.elapsedRealtime();
         ancho = w; alto = al; calidad = aj.num("calidad"); base = ultimo = -1; cuadros = perdidos = copiaMs = 0;
-        cod = new MediaCodec[4];
-        for (int k = 0; k < 4; k++) {
+        cod = new MediaCodec[n];
+        for (int k = 0; k < n; k++) {
             libres[k].clear(); cabecera[k] = new byte[0];
             MediaFormat f = MediaFormat.createVideoFormat("video/avc", w, al);
-            f.setInteger(MediaFormat.KEY_BIT_RATE, calidad * 250000);
+            f.setInteger(MediaFormat.KEY_BIT_RATE, bits(calidad));
             f.setInteger(MediaFormat.KEY_FRAME_RATE, 20);
             f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
             f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
@@ -90,7 +104,7 @@ final class Grabador {
             cod[k].configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             cod[k].start();
         }
-        Registro.anotar("grabación: 4 videos de " + w + "×" + al + " con " + cod[0].getName() + ", listos en " + (SystemClock.elapsedRealtime() - t) + " ms");
+        Registro.anotar(quien + "grabación: " + n + (n == 1 ? " video de " : " videos de ") + w + "×" + al + " con " + cod[0].getName() + ", listos en " + (SystemClock.elapsedRealtime() - t) + " ms");
     }
 
     // ======================= entra la imagen =======================
@@ -98,21 +112,23 @@ final class Grabador {
      * Las cuatro cámaras apiladas, como las entrega la radio. Se llama en el hilo {@link #h}.
      * `yf`, `cf`: bytes por fila de la luz y del color; `cp`: bytes entre un color y el siguiente.
      */
-    void cuadro(ByteBuffer y, int yf, ByteBuffer u, ByteBuffer v, int cf, int cp, int w, int al4, long us) {
+    void cuadro(ByteBuffer y, int yf, ByteBuffer u, ByteBuffer v, int cf, int cp, int wt, int al4, long us) {
+        llego = SystemClock.elapsedRealtime();
         java.util.concurrent.CompletableFuture<byte[]> p = pedida;
-        if (p != null) { pedida = null; try { p.complete(copiaEntera(y, yf, u, v, cf, cp, w, al4)); } catch (RuntimeException e) { p.completeExceptionally(e); } }
+        if (p != null) { pedida = null; try { p.complete(copiaEntera(y, yf, u, v, cf, cp, wt, al4)); } catch (RuntimeException e) { p.completeExceptionally(e); } }
         if (estado != Estado.GRABANDO || ultimo >= 0 && us - ultimo < CADA_MS * 1000L) return;
-        int al = al4 / 4;
+        int al = al4 / n, x0 = n == 1 && corteAncho > 0 ? corteX : 0, w = n == 1 && corteAncho > 0 ? corteAncho : wt;
         try {
+            if (cod != null && w != ancho) soltar();   // cambió el recorte: un video nuevo con el otro tamaño
             if (cod == null) { crear(w, al); return; }   // los codificadores avisan cuándo pueden recibir
-            for (ArrayDeque<Integer> l : libres) if (l.isEmpty()) { perdidos++; return; }
+            for (int k = 0; k < n; k++) if (libres[k].isEmpty()) { perdidos++; return; }
             if (base < 0) base = us;
             ultimo = us;
             long t = SystemClock.elapsedRealtime(), pts = us - base;
             if (nuevo == null || pts - nuevo.us >= aj.num("minutos") * 60000000L) tramo(pts);
-            for (int k = 0; k < 4; k++) {
-                int i = libres[k].poll(), y0 = Calibracion.FRANJA[k] * al;
-                copiar(cod[k].getInputImage(i), y, yf, u, v, cf, cp, w, al, y0);
+            for (int k = 0; k < n; k++) {
+                int i = libres[k].poll(), y0 = n == 1 ? 0 : Calibracion.FRANJA[k] * al;
+                copiar(cod[k].getInputImage(i), y, yf, u, v, cf, cp, w, al, x0, y0);
                 cod[k].queueInputBuffer(i, 0, w * al * 3 / 2, pts, 0);
             }
             cuadros++; copiaMs += SystemClock.elapsedRealtime() - t;
@@ -131,17 +147,17 @@ final class Grabador {
         return n;
     }
 
-    private void copiar(Image d, ByteBuffer y, int yf, ByteBuffer u, ByteBuffer v, int cf, int cp, int w, int al, int y0) {
+    private void copiar(Image d, ByteBuffer y, int yf, ByteBuffer u, ByteBuffer v, int cf, int cp, int w, int al, int x0, int y0) {
         if (filaY.length < w) { filaY = new byte[w]; filaU = new byte[w * 2]; filaV = new byte[w * 2]; filaUV = new byte[w]; }
         Image.Plane[] p = d.getPlanes();
         ByteBuffer dy = p[0].getBuffer(), du = p[1].getBuffer(), dv = p[2].getBuffer();
         int df = p[0].getRowStride(), dcf = p[1].getRowStride(), dcp = p[1].getPixelStride(), m = w / 2;
-        if (df == yf && yf == w) { ByteBuffer s = y.duplicate(); s.position(y0 * yf); s.limit((y0 + al) * yf); dy.position(0); dy.put(s); }
-        else for (int j = 0; j < al; j++) { y.position((y0 + j) * yf); y.get(filaY, 0, w); dy.position(j * df); dy.put(filaY, 0, w); }
+        if (x0 == 0 && df == yf && yf == w) { ByteBuffer s = y.duplicate(); s.position(y0 * yf); s.limit((y0 + al) * yf); dy.position(0); dy.put(s); }
+        else for (int j = 0; j < al; j++) { y.position((y0 + j) * yf + x0); y.get(filaY, 0, w); dy.position(j * df); dy.put(filaY, 0, w); }
         if (dcp == 2 && orden == 0) orden = mirarOrden(du, dv);
-        int c0 = y0 / 2, lee = (m - 1) * cp + 1;
+        int c0 = y0 / 2, lee = (m - 1) * cp + 1, cx = x0 / 2 * cp;
         for (int j = 0; j < al / 2; j++) {
-            u.position((c0 + j) * cf); u.get(filaU, 0, lee); v.position((c0 + j) * cf); v.get(filaV, 0, lee);
+            u.position((c0 + j) * cf + cx); u.get(filaU, 0, lee); v.position((c0 + j) * cf + cx); v.get(filaV, 0, lee);
             if (dcp == 1) {
                 for (int x = 0; x < m; x++) filaUV[x] = filaU[x * cp];
                 du.position(j * dcf); du.put(filaUV, 0, m);
@@ -163,7 +179,7 @@ final class Grabador {
     // ======================= sale el video =======================
     private void tramo(long pts) throws IOException {
         if (nuevo != null) {
-            Registro.anotar("video terminado: " + cuadros + " cuadros, " + perdidos + " perdidos, " + (cuadros == 0 ? 0 : copiaMs / cuadros) + " ms por cuadro");
+            Registro.anotar(quien + "video terminado: " + cuadros + " cuadros, " + perdidos + " perdidos, " + (cuadros == 0 ? 0 : copiaMs / cuadros) + " ms por cuadro");
             cuadros = perdidos = copiaMs = 0;
             if (!almacen.hacerSitio()) { soltar(); pon(Estado.SIN_ESPACIO); h.postDelayed(otraVez, 10000); throw new IOException("sin espacio"); }
         }
@@ -191,7 +207,7 @@ final class Grabador {
         b.position(f.offset); b.limit(f.offset + f.size);
         if ((f.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) { cabecera[k] = new byte[f.size]; b.get(cabecera[k]); return; }
         boolean clave = (f.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0;
-        if (clave && nuevo != null && en[k] != nuevo && f.presentationTimeUs >= nuevo.us) { cerrar(k); en[k] = nuevo; ts[k] = new Ts(new File(nuevo.dir, NOMBRE[k]), nuevo.us); fallas = 0; }
+        if (clave && nuevo != null && en[k] != nuevo && f.presentationTimeUs >= nuevo.us) { cerrar(k); en[k] = nuevo; ts[k] = new Ts(new File(nuevo.dir, (n == 1 ? UNA : NOMBRE)[k]), nuevo.us); fallas = 0; }
         if (ts[k] == null) return;
         int c = clave ? cabecera[k].length : 0, n = c + f.size;
         if (datos.length < n) datos = new byte[n * 2];
@@ -206,11 +222,11 @@ final class Grabador {
         Tramo t = en[k]; en[k] = null;
         if (t == null) return;
         if (proteger) t.protegido = true;
-        if (++t.cerradas == 4) { if (t.protegido) { File n = new File(t.dir.getPath() + Almacen.PROTEGIDO); if (!t.dir.renameTo(n)) Registro.anotar("no se pudo proteger " + t.dir); } proteger = false; }
+        if (++t.cerradas == n) { if (t.protegido) { File n = new File(t.dir.getPath() + Almacen.PROTEGIDO); if (!t.dir.renameTo(n)) Registro.anotar("no se pudo proteger " + t.dir); } proteger = false; }
     }
 
     private void soltar() {
-        for (int k = 0; k < 4; k++) cerrar(k);
+        for (int k = 0; k < n; k++) cerrar(k);
         nuevo = null;
         if (cod != null) for (MediaCodec c : cod) if (c != null) try { c.release(); } catch (RuntimeException e) { }
         cod = null;
@@ -220,7 +236,7 @@ final class Grabador {
     private void romper(Exception e) {
         if (cod == null) return;
         fallas++;
-        Registro.falla("grabación, intento " + fallas, e);
+        Registro.falla(quien + "grabación, intento " + fallas, e);
         soltar(); pon(Estado.ERROR);
         h.removeCallbacks(otraVez);
         if (!rendido()) h.postDelayed(otraVez, 4000);

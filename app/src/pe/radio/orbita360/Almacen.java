@@ -22,7 +22,12 @@ final class Almacen {
     static final String PROTEGIDO = "_protegido";
     private static final long GB = 1L << 30;
     private final Context c;
-    Almacen(Context c) { this.c = c.getApplicationContext(); }
+    /** Carpeta de sus videos: «video» los del 360, «cam» los de {@link CamAparte}. */
+    private final String tipo;
+    /** -1 = el USB si hay; 0 = siempre la radio; 1 = solo el USB. */
+    volatile int memoria = -1;
+    Almacen(Context c) { this(c, "video"); }
+    Almacen(Context c, String tipo) { this.c = c.getApplicationContext(); this.tipo = tipo; }
 
     /** Carpetas propias en cada memoria: no necesitan permisos. La primera es la de la radio. */
     private List<File> memorias() {
@@ -31,7 +36,7 @@ final class Almacen {
         return r;
     }
 
-    File destino() { List<File> m = memorias(); return m.isEmpty() ? null : m.get(m.size() - 1); }
+    File destino() { List<File> m = memorias(); return m.isEmpty() || memoria == 1 && m.size() < 2 ? null : m.get(memoria == 0 ? 0 : m.size() - 1); }
     boolean usb() { return memorias().size() > 1; }
 
     static String ahora(String f) { return new SimpleDateFormat(f, Locale.US).format(new Date()); }
@@ -45,10 +50,10 @@ final class Almacen {
     }
     /** Carpeta nueva para un tramo de las cuatro cámaras, con la calibración de ese momento. */
     File video() throws IOException {
-        File d = nuevo("video", "");
+        File d = nuevo(tipo, "");
         if (!d.mkdir()) throw new IOException("No se pudo crear " + d);
         File k = calibracion();
-        if (k.exists()) escribir(new File(d, "calibracion.json"), leer(k).getBytes("UTF-8"));
+        if (k.exists() && tipo.equals("video")) escribir(new File(d, "calibracion.json"), leer(k).getBytes("UTF-8"));
         return d;
     }
     static boolean protegido(File f) { return f.getName().replace(".ts", "").endsWith(PROTEGIDO); }
@@ -62,7 +67,7 @@ final class Almacen {
     boolean hacerSitio() {
         File d = destino();
         if (d == null) return false;
-        List<File> v = lista("video");
+        List<File> v = lista("video"); v.addAll(lista("cam")); v.sort(NUEVOS);   // comparten memoria: se va lo más viejo, sea de quien sea
         for (int i = v.size() - 1; i >= 0 && d.getUsableSpace() < reserva(d); i--)
             if (!protegido(v.get(i)) && v.get(i).getPath().startsWith(d.getPath())) borrar(v.get(i));
         return d.getUsableSpace() > reserva(d) / 2;
@@ -78,9 +83,11 @@ final class Almacen {
             File[] dias = new File(m, tipo).listFiles();
             if (dias != null) for (File d : dias) { File[] f = d.listFiles(); if (f != null) r.addAll(Arrays.asList(f)); }
         }
-        r.sort((a, b) -> (b.getParentFile().getName() + b.getName()).compareTo(a.getParentFile().getName() + a.getName()));
+        r.sort(NUEVOS);
         return r;
     }
+
+    private static final java.util.Comparator<File> NUEVOS = (a, b) -> (b.getParentFile().getName() + b.getName()).compareTo(a.getParentFile().getName() + a.getName());
 
     String espacio() {
         File d = destino();

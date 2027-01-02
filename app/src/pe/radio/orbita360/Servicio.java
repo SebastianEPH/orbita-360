@@ -40,6 +40,8 @@ public final class Servicio extends Service implements SensorEventListener {
     Almacen almacen;
     Grabador grabador;
     Camara camara;
+    /** La cámara aparte de las cuatro. */
+    CamAparte cam;
     SurfaceTexture imagen;
     volatile Calibracion cal;
     volatile boolean camaraViva;
@@ -88,8 +90,10 @@ public final class Servicio extends Service implements SensorEventListener {
         sensores = (SensorManager) getSystemService(SENSOR_SERVICE);
         Sensor s = sensores.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
         if (s != null) sensores.registerListener(this, s, SensorManager.SENSOR_DELAY_NORMAL);
+        cam = new CamAparte(this);
         yo = this;
         abrirCamara();
+        cam.revisar();
     }
 
     /** Si el USB trae una calibración más nueva, se pone sola: el dueño la dejó en el USB para eso y se quedaba con la antigua sin saberlo. */
@@ -152,6 +156,7 @@ public final class Servicio extends Service implements SensorEventListener {
 
     @Override public void onDestroy() {
         yo = null;
+        if (cam != null) cam.terminar();
         unregisterReceiver(carro); unregisterReceiver(memoria); sensores.unregisterListener(this);
         ui.removeCallbacksAndMessages(null);
         turno++; desarmar();
@@ -164,6 +169,7 @@ public final class Servicio extends Service implements SensorEventListener {
         prestada = si;
         Servicio s = yo;
         if (s != null) s.ui.post(() -> {
+            if (s.cam != null) { if (si) s.cam.revisar(); else s.cam.deNuevo(); }
             if (!si) { s.abrirCamara(); return; }
             if (s.grabador != null) s.grabador.parar();
             if (s.camara != null) s.camara.cerrar();
@@ -177,6 +183,11 @@ public final class Servicio extends Service implements SensorEventListener {
         new Thread(() -> { ModoSensor.restaurar(getApplicationContext()); prestar(false); }, "modo-camaras").start();
         return true;
     }
+
+    /** Cam puede abrirse: hay contacto y nadie está probando cámaras. */
+    boolean libreParaCam() { return contacto && !prestada; }
+    /** Cam le quitó la imagen: se cierra y se abre de nuevo. */
+    void reabrir360() { if (camara == null || prestada) return; camara.cerrar(); ui.postDelayed(this::abrirCamara, 500); }
 
     void abrirCamara() { if (!prestada && camara != null && contacto && checkSelfPermission("android.permission.CAMERA") == PackageManager.PERMISSION_GRANTED) camara.abrir(); }
 
@@ -255,6 +266,7 @@ public final class Servicio extends Service implements SensorEventListener {
 
     private final BroadcastReceiver memoria = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) {
         if (Intent.ACTION_MEDIA_EJECT.equals(i.getAction()) && grabador != null) grabador.parar();
+        if (cam != null) { if (Intent.ACTION_MEDIA_EJECT.equals(i.getAction()) && aj.si("cam_usb")) cam.grabador.parar(); ui.postDelayed(cam::revisar, 2500); }
         ui.postDelayed(Servicio.this::grabarSiToca, 2500);
         if (Intent.ACTION_MEDIA_MOUNTED.equals(i.getAction())) ui.postDelayed(Servicio.this::traerCalibracion, 2000);
     } };
@@ -272,6 +284,7 @@ public final class Servicio extends Service implements SensorEventListener {
         contacto = si;
         if (si) encendido = android.os.SystemClock.elapsedRealtime();
         if (!si) reglas.apagado();
+        if (cam != null) cam.contacto(si);
         ui.removeCallbacks(abrirLuego);
         if (si) ui.postDelayed(abrirLuego, aj.num("espera_camara") * 1000L);
         else { if (grabador != null) grabador.parar(); if (camara != null) camara.cerrar(); camaraViva = false; camaraError = "Carro apagado"; avisar(); }
@@ -338,6 +351,7 @@ public final class Servicio extends Service implements SensorEventListener {
         if (s == 0 || d < (s == 1 ? 14 : s == 2 ? 9 : 6) || System.currentTimeMillis() - golpe < 5000) return;
         golpe = System.currentTimeMillis();
         if (grabador != null) grabador.proteger();
+        if (cam != null) cam.grabador.proteger();
         Log.i("Servicio", "golpe de " + d + " m/s²: el video queda protegido");
         if (pantalla != null) pantalla.estado();
     }

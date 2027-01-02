@@ -23,6 +23,7 @@
         <activity android:name=".Menu" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
         <activity android:name=".PruebaCamara" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
         <activity android:name=".PruebaAtras" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
+        <activity android:name=".Cam" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
         <activity android:name=".Grabaciones" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
         <service android:name=".Servicio" android:exported="false"/>
         <receiver android:name=".Servicio$Arranque" android:exported="true">
