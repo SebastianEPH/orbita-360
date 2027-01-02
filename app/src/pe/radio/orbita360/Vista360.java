@@ -259,6 +259,7 @@ public final class Vista360 extends FrameLayout implements Barra.Aviso, Servicio
     private int botonMio; private boolean enteraMia; private float[] sitioMio;
     @Override public void recordar() { if (dando) { dando = false; removeCallbacks(finVuelta); } botonMio = boton; enteraMia = entera; sitioMio = sitio == null ? null : escena.sitioAhora(); }
     @Override public void volver() { if (!visible) return; boton = botonMio; entera = enteraMia; sitio = sitioMio; mostrar(); }
+    @Override public void derecho() { if (visible && boton == Vistas.LIBRE && !dando) escena.enderezar(); if (sitioMio != null) sitioMio = Escena.derecho(sitioMio); }
     @Override public void alFondo() { casa.salir(); }
 
     private final Runnable reloj = new Runnable() { public void run() { if (!visible) return; estado(); revisar(); postDelayed(this, 1000); } };

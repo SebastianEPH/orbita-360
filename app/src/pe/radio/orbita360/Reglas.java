@@ -16,6 +16,8 @@ package pe.radio.orbita360;
  * ABIERTA A MANO NO SE QUITA SOLA NUNCA (pedido del dueño, 02-01-2027: se le iba en plena marcha): ni por la velocidad, ni al terminar una maniobra, ni por nada. Solo la quita la persona, o apagar el carro.
  * La reversa, la direccional y las demás siguen cambiando la vista mientras duran, y después vuelve la que la persona había elegido.
  *
+ * AL PASAR DE 25 km/h el carro 3D se endereza (se ve de atrás, como avanzando) si estaba mirando a otro lado. Solo se mueve el modelo: no cambia la vista ni el modo. Es la misma regla del inicio (Enfoque, en el launcher).
+ *
  * LA MANIOBRA (salir de la cochera, estacionarse): empieza con la primera reversa y aguanta todos los cambios de palanca que hagan falta. Termina cuando:
  *   - la palanca está en P y el freno de mano está puesto, o
  *   - estando ya en N, la persona pone el freno de mano, o
@@ -73,7 +75,11 @@ final class Reglas {
         boolean cerrarSiempre;
         /** En palabras, para el registro y la vista previa. */
         String porque = "";
+        /** Acaba de pasar de 25 km/h: enderezar el carro 3D. No abre, no cierra y no cambia la vista. */
+        boolean derecho;
     }
+    static final int DERECHO_DESDE = 25, DERECHO_HASTA = 20;
+    private boolean rapido;
     static final int MISMA = -1;
 
     Numeros n = new Numeros();
@@ -139,6 +145,9 @@ final class Reglas {
             d.cerrarSiempre = fin != null && sabe || ultima.regla == Regla.DESPACIO;
             d.cerrarEn = fin != null && sabe ? 600 : fin != null || ultima.regla == Regla.REVERSA ? n.esperaReversa * 1000 + 300 : ultima.regla == Regla.DIRECCIONAL ? n.esperaDireccional * 1000 + 300 : 300;
         }
+        boolean antes = rapido;
+        if (c.sabeVelocidad) rapido = c.velocidad >= DERECHO_DESDE || rapido && c.velocidad >= DERECHO_HASTA;
+        d.derecho = rapido && !antes;
         ultima = d;
         return d;
     }

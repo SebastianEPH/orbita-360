@@ -28,7 +28,7 @@ public final class Servicio extends Service implements SensorEventListener {
     private static final String CONTACTO = "com.nwd.action.ACTION_MCU_STATE_CHANGE", CANAL = "orbita360";
 
     /** Lo que la pantalla necesita saber. */
-    interface Pantalla { void carro(Auto a); void ir(int boton); /** Guarda la vista que eligió la persona, antes de que el carro la cambie. */ void recordar(); /** La vuelve a poner. */ void volver(); void alFondo(); void estado(); void calibrada(Calibracion k); void imagen(); /** Solo en 1080p: ya llega la imagen de esa cámara. */ void una(int camara); }
+    interface Pantalla { void carro(Auto a); void ir(int boton); /** Guarda la vista que eligió la persona, antes de que el carro la cambie. */ void recordar(); /** La vuelve a poner. */ void volver(); /** Endereza el carro 3D, sin cambiar de vista. */ void derecho(); void alFondo(); void estado(); void calibrada(Calibracion k); void imagen(); /** Solo en 1080p: ya llega la imagen de esa cámara. */ void una(int camara); }
 
     /** Cómo se muestra la cámara cuando el carro lo pide. El launcher pone el suyo; si no hay, se abre la pantalla propia. */
     public interface Abridor { void abrir(); }
@@ -360,6 +360,7 @@ public final class Servicio extends Service implements SensorEventListener {
         ajustarReglas();
         Reglas.Regla antes = reglas.actual();
         Reglas.Decision d = reglas.mirar(comoVa());
+        if (d.derecho && pantalla != null) pantalla.derecho();
         if (!d.cambio) return;
         Registro.anotar("regla " + d.regla + " · " + d.porque + (d.porque.startsWith("Terminó la maniobra") ? " · velocidad máxima durante la maniobra: " + Math.round(reglas.maxima) + " km/h" : ""));
         ui.removeCallbacks(alFondo);

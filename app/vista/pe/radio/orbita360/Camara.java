@@ -47,11 +47,35 @@ final class Camara {
         this.tipo = tipo; this.mira = mira;
         this.pantalla = pantalla; this.g = g; this.aviso = aviso;
         foto = new File(c.getExternalFilesDir(null), "vista/camaras.png"); calibracion = new File(c.getExternalFilesDir(null), "calibracion.json"); fechaCal = calibracion.lastModified();
+        dir = new File(c.getExternalFilesDir(null), "vista"); orden = new File(dir, "video.txt"); video = leerOrden()[0];
         hilo.start(); h = new Handler(hilo.getLooper());
     }
 
+    // ---- un video del paseo en lugar de la foto: llega por el mismo camino que la cámara de la radio ----
+    /** vista/video.txt: nombre del archivo, «anda» o «pausa», y a qué segundo saltar (con un número de turno). */
+    private final File orden, dir;
+    private String video = "", estado = "", salto = "";
+    private android.media.MediaPlayer mp;
+    private boolean cambiando; private int vez;
+    private String[] leerOrden() { try { String[] q = Almacen.leer(orden).trim().split("\n"); return q.length < 3 || !new File(dir, q[0]).exists() ? new String[]{"", "", ""} : q; } catch (Exception e) { return new String[]{"", "", ""}; } }
+    /** Devuelve si el video se encarga de la imagen. */
+    private boolean conVideo() {
+        String[] q = leerOrden();
+        if (!q[0].equals(video)) { if (!cambiando && Servicio.yo != null) { cambiando = true; Servicio s = Servicio.yo; s.ui.post(s::otraImagen); } return true; }   // la superficie no puede pasar de foto a video: se arma otra
+        if (video.isEmpty()) return false;
+        try {
+            if (mp == null) { mp = new android.media.MediaPlayer(); mp.setDataSource(new File(dir, video).getPath()); mp.setSurface(pantalla); mp.setLooping(true); mp.prepare(); mp.start(); estado = "anda"; salto = ""; }
+            if (!q[2].equals(salto)) { salto = q[2]; mp.seekTo((long) (Float.parseFloat(q[2].split(" ")[0]) * 1000), android.media.MediaPlayer.SEEK_CLOSEST); }
+            if (!q[1].equals(estado)) { estado = q[1]; if (estado.equals("pausa")) mp.pause(); else mp.start(); }
+            if (++vez % 4 == 0) Almacen.escribir(new File(dir, "pos.txt"), (mp.getCurrentPosition() / 1000f + " " + mp.getDuration() / 1000f).getBytes());
+            if (!viva) { viva = true; recibe = mira; aviso.camara(true, null); }
+        } catch (Exception e) { Log.w("Camara", "video", e); }
+        return true;
+    }
+    private void soltarVideo() { if (mp != null) { mp.release(); mp = null; } }
+
     void abrir() { h.post(() -> { quiere = true; h.removeCallbacks(cuadro); h.post(cuadro); }); }
-    void cerrar() { h.post(() -> { quiere = viva = false; h.removeCallbacks(cuadro); }); }
+    void cerrar() { h.post(() -> { quiere = viva = false; h.removeCallbacks(cuadro); soltarVideo(); }); }
     void terminar() { cerrar(); hilo.quitSafely(); }
     void mostrar(boolean si) { h.post(() -> visible = si); }
     void grabar(boolean si) { h.post(() -> { grabando = si; h.removeCallbacks(filma); if (si) h.post(filma); }); }
@@ -76,6 +100,7 @@ final class Camara {
         if (foto.lastModified() != fecha) { Bitmap b = BitmapFactory.decodeFile(foto.getPath()); if (b != null) { imagen = b; fecha = foto.lastModified(); nv21 = null; } }
         Servicio s = Servicio.yo;
         if (s != null && calibracion.lastModified() != fechaCal) { fechaCal = calibracion.lastModified(); try { Calibracion k = s.almacen.importar(calibracion); s.ui.post(() -> s.calibrar(k)); } catch (Exception e) { Log.w("Camara", "calibración", e); } }
+        if (conVideo()) return;
         if (imagen == null) { if (viva || fecha == 0) { fecha = -1; viva = false; aviso.camara(false, "La cámara no respondió"); } return; }
         if (android.os.SystemClock.uptimeMillis() < lista) return;
         if (!viva) { viva = true; recibe = mira; aviso.camara(true, null); }

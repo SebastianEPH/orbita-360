@@ -108,6 +108,12 @@ public final class ReglasPrueba {
         carro("D", false, 5); es("a 5: no vuelve", false, 0); carro("D", false, 35); carro("D", false, 5); es("pasó de 30 y bajó: vuelve sola", true, AD);
         carro("D", false, 26); es("esa la abrió el carro: a 26 se va", false, 0);
 
+        nuevo("Pasar de 25 endereza el carro 3D, sin abrir ni cerrar nada");
+        int[] v = {10, 24, 25, 40, 22, 30, 19, 26}; boolean[] q = {false, false, true, false, false, false, false, true};
+        r.n.despacio = false; c.marcha = "D";
+        for (boolean ab : new boolean[]{false, true}) { abierta = ab; vista = Vistas.LIBRE; if (ab) { r = new Reglas(); r.n.despacio = false; r.aMano(); } else r = new Reglas(); r.n.despacio = false;
+            for (int i = 0; i < v.length; i++) { c.velocidad = v[i]; Reglas.Decision d = r.mirar(c); total++; boolean ok = d.derecho == q[i] && d.cerrarEn < 0 && d.regla == Reglas.Regla.NADA; if (!ok) mal++; System.out.println((ok ? "  ok   " : "  MAL  ") + (ab ? "en la cámara" : "en el inicio") + ", a " + v[i] + (d.derecho ? ": se endereza" : ": igual")); } }
+
         nuevo("Sin adaptador OBD2: la radio solo avisa la reversa");
         c.frenoMano = null; c.sabeVelocidad = false;
         c.marcha = ""; ve(); es("sin datos", false, 0);

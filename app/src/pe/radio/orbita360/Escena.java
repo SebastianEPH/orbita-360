@@ -164,7 +164,7 @@ public final class Escena {
      * `s`: rumbo (0 = de frente, 90 = lado izquierdo) y altura en grados, distancia, campo en grados y cuánto va corrido a la izquierda y hacia abajo.
      */
     void desde(float[] s) {
-        if (sitio != s) { orbita = sube = 0; acerca = 1; luzNueva = true; }
+        if (sitio != s) { giro1 = 1; orbita = sube = 0; acerca = 1; luzNueva = true; }
         sitio = s; entera = gira = false; vista = Vistas.VUELTA; requestRender();
     }
     private volatile float[] sitio;
@@ -174,11 +174,25 @@ public final class Escena {
         float[] s = sitio;
         return s == null ? null : new float[]{s[0] + orbita, Math.max(SITIO_BAJO, Math.min(86, s[1] + sube)), s[2] * acerca, s[3], s[4], s[5]};
     }
+    /** El mismo lugar, pero con el carro visto de atrás: los números de «atras» en Enfoque (launcher). */
+    static float[] derecho(float[] s) { float[] r = s.clone(); r[0] = 180; r[1] = 17; r[2] = 8.2f; return r; }
+    /** Gira el carro por el lado más corto hasta verlo de atrás, como avanzando. El dedo lo corta. */
+    void enderezar() {
+        queueEvent(() -> {
+            float[] s = sitio;
+            desdeGiro = new float[]{orbita, sube, acerca};
+            hastaGiro = s == null ? new float[]{0, 0, 1} : new float[]{180 - s[0], 17 - s[1], 8.2f / s[2]};
+            hastaGiro[0] = orbita + ((hastaGiro[0] - orbita) % 360 + 540) % 360 - 180;
+            giro1 = 0; requestRender();
+        });
+    }
+    private float[] desdeGiro, hastaGiro;
+    private volatile float giro1 = 1;
     private static final float SITIO_BAJO = 4;
     /** Ya se puede mostrar el lugar en 3D con el carro: hay calibración y no se pidió ocultar el carro. */
     public boolean listaEn3D() { return deCual != null && deCual == cal && conCarro; }
 
-    void ver(int v, boolean completa, boolean gira) { sitio = null; vista = v; entera = completa; this.gira = gira; orbita = sube = 0; acerca = 1; requestRender(); }
+    void ver(int v, boolean completa, boolean gira) { giro1 = 1; sitio = null; vista = v; entera = completa; this.gira = gira; orbita = sube = 0; acerca = 1; requestRender(); }
     /** Deja la vista 3D como si se hubiera girado con el dedo. */
     void girar(float grados, float altura, float cerca) { orbita = grados; sube = altura; acerca = cerca; requestRender(); }
     /** Cuánto se giró con el dedo: lo mismo que recibe {@link #girar}. */
@@ -210,7 +224,7 @@ public final class Escena {
     /** Con el dedo se gira alrededor del carro en las vistas 3D. */
     void arrastrar(MotionEvent e) {
         int a = e.getActionMasked();
-        gira = false;
+        gira = false; giro1 = 1;
         if (e.getPointerCount() > 1) {   // dos dedos: acercar y alejar
             float d = (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1));
             if (a == MotionEvent.ACTION_MOVE && pinza > 0 && d > 0) { acerca = Math.max(.5f, Math.min(1.3f, acerca * pinza / d)); requestRender(); }
@@ -685,11 +699,16 @@ public final class Escena {
             System.arraycopy(ojo, 0, ojo0, 0, 3); System.arraycopy(mira, 0, mira0, 0, 3);
             destino(v); viaje = vistaPuesta < 0 ? 1 : 0; vistaPuesta = v; girando = 0;
         }
+        if (giro1 < 1) {
+            float q = giro1 = Math.min(1, giro1 + dt / 1.4f); q = q * q * (3 - 2 * q);
+            orbita = desdeGiro[0] + (hastaGiro[0] - desdeGiro[0]) * q; sube = desdeGiro[1] + (hastaGiro[1] - desdeGiro[1]) * q; acerca = desdeGiro[2] + (hastaGiro[2] - desdeGiro[2]) * q;
+            requestRender();
+        }
         if (gira) girando += dt * 24;
         if (viaje < 1) viaje = Math.min(1, viaje + dt / .7f);
         float k = 1 - (1 - viaje) * (1 - viaje) * (1 - viaje);
         for (int i = 0; i < 3; i++) { ojo[i] = ojo0[i] + (ojo1[i] - ojo0[i]) * k; mira[i] = mira0[i] + (mira1[i] - mira0[i]) * k; }
-        return gira || viaje < 1;
+        return gira || viaje < 1 || giro1 < 1;
     }
 
     /** La misma cuenta que Carro3D.camara, llevada a los ejes de aquí: así el carro no se mueve ni un punto al pasar del launcher a la cámara. */
