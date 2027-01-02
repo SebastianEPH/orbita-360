@@ -27,8 +27,8 @@ public final class Escena {
     public interface Coche { void nuevoContexto(); boolean mover(boolean[] puertas, boolean izq, boolean der, boolean emergencia, boolean reversa, float kmh, float ruedas, float dt, long t); void dibujar(float[] pv, float[] ojo, int x, int w, int h); }
 
     private static final float PLANO = 2.2f, LEJOS = 2.6f;
-    private static final String VC = "#version 100\nprecision highp float;attribute vec3 p;attribute vec3 q;uniform mat4 m,st;varying vec3 t;"
-            + "void main(){t=vec3((st*vec4(q.x,1.-q.y,0.,1.)).xy,q.z);gl_Position=m*vec4(p,1.);}";
+    private static final String VC = "#version 100\nprecision highp float;attribute vec3 p,q,r;uniform mat4 m,st;uniform float k;varying vec3 t;"
+            + "void main(){vec3 l=mix(q,r,k);t=vec3((st*vec4(l.x,1.-l.y,0.,1.)).xy,l.z);gl_Position=m*vec4(p,1.);}";
     private static final String FC = "#version 100\n#extension GL_OES_EGL_image_external : require\nprecision mediump float;varying highp vec3 t;uniform samplerExternalOES s;uniform vec4 g;"
             + "void main(){gl_FragColor=vec4(texture2D(s,t.xy).rgb*g.rgb*mix(1.,t.z,g.a),t.z);}";
     private static final String VL = "#version 100\nprecision highp float;attribute vec3 p;attribute vec3 q;uniform mat4 m;varying float a;void main(){a=q.z;gl_Position=m*vec4(p,1.);}";
@@ -245,7 +245,7 @@ public final class Escena {
         int[] n = new int[1];
         GLES30.glGenTextures(1, n, 0); texId = n[0];
         if (unida) { amarrada = true; unida = false; tex = null; }
-        fboLuz = 0; luzPedida = false;
+        fboLuz = 0; luzPedida = false; fboLejos = 0; lejosPedida = false;
         puesta = null; tazon = centro = piso = solo = suelo = null; cielo = null;
         Arrays.fill(rueda, null);
         preparar();
@@ -254,9 +254,10 @@ public final class Escena {
     private void preparar() {
         Calibracion c = deCual; Gl.Hecha[][] m = hecha;
         if (c == null || m == null || c == puesta) return;
-        tazon = subir(m[0]); centro = subir(m[1]); piso = subir(m[2]); solo = subir(m[3]); suelo = subir(m[4]);
+        boolean vivo = c.lejania != null;
+        tazon = vivo ? subirDoble(m[0]) : subir(m[0]); pasoTazon = vivo ? 1 : 0; pasando = 0; tazonNuevo = null; centro = subir(m[1]); piso = subir(m[2]); solo = subir(m[3]); suelo = subir(m[4]);
         cielo = new Gl.Malla(); cielo.subir(m[5][0].v, m[5][0].nv, m[5][0].i, m[5][0].ni);
-        puesta = c;
+        puesta = c; lejos = null;
     }
     private static Gl.Malla[] subir(Gl.Hecha[] h) { Gl.Malla[] r = new Gl.Malla[4]; for (int k = 0; k < 4; k++) { r[k] = new Gl.Malla(); r[k].subir(h[k].v, h[k].nv, h[k].i, h[k].ni); } return r; }
 
@@ -269,6 +270,7 @@ public final class Escena {
         recibir(t);
         preparar();
         medirLuz(t);
+        medirLejos(t, dt);
         Auto a = auto;
         return luz.mover(dt) | carro.mover(a.puerta, a.izquierda, a.derecha, a.emergencia, a.reversa(), a.velocidad, a.ruedas(), dt, t) | mover(dt);
     }
@@ -371,6 +373,81 @@ public final class Escena {
         luzPedida = true;
     }
 
+    // ---- a qué distancia está lo de cada esquina: una copia chica de la imagen cada tanto, y las cuentas en otro hilo ({@link Lejos}) ----
+    private final int[] lejosId = new int[2];
+    private int fboLejos;
+    private long lejosT, lejosDicho;
+    private boolean lejosPedida;
+    private volatile boolean pensando;
+    private volatile Lejos lejos;
+    /** El tazón con las distancias nuevas, listo para subir. Se pasa de uno a otro de a poco: nunca se ve un salto. */
+    private volatile Gl.Hecha[] tazonNuevo;
+    private float pasoTazon, pasando;
+    private static final java.util.concurrent.ExecutorService CUENTAS = java.util.concurrent.Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "lejos"); t.setDaemon(true); t.setPriority(Thread.NORM_PRIORITY - 2); return t; });
+
+    private void medirLejos(long t, float dt) {
+        if (pasoTazon < 1 && puesta != null && puesta.lejania != null) { pasoTazon = Math.min(1, pasoTazon + dt / .7f); requestRender(); }
+        final Calibracion c = puesta;
+        if (c == null || c.lejania == null || sitio == null && !Vistas.tresD(vista) || video != null || unas || ultimo == 0) { lejosPedida = false; return; }
+        Gl.Hecha[] n = tazonNuevo;
+        if (n != null && pasoTazon >= 1) { tazonNuevo = null; Gl.Malla[] v = tazon; tazon = subirDoble(n); pasoTazon = 0; for (Gl.Malla x : v) x.borrar(); }
+        if (lejosPedida) {
+            if (t - lejosT < 90) return;
+            lejosPedida = false;
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, lejosId[1]);
+            java.nio.Buffer b = GLES30.glMapBufferRange(GLES30.GL_PIXEL_PACK_BUFFER, 0, Lejos.W * Lejos.H * 4, GLES30.GL_MAP_READ_BIT);
+            final byte[] q = b instanceof ByteBuffer ? new byte[Lejos.W * Lejos.H * 4] : null;
+            if (q != null) { ((ByteBuffer) b).get(q); GLES30.glUnmapBuffer(GLES30.GL_PIXEL_PACK_BUFFER); }
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0);
+            if (q != null) { pensando = true; CUENTAS.execute(() -> { try { pensar(c, q); } catch (RuntimeException e) { Registro.falla("distancias de la vista 3D", e); } finally { pensando = false; } }); }
+            return;
+        }
+        if (pensando || tazonNuevo != null || t - lejosT < 500 || nuevos < 3) return;
+        lejosT = t;
+        if (fboLejos == 0) {
+            int[] f = new int[1];
+            GLES30.glGenTextures(1, lejosId, 0); GLES30.glGenFramebuffers(1, f, 0); GLES30.glGenBuffers(1, lejosId, 1); fboLejos = f[0];
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, lejosId[0]);
+            GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, Lejos.W, Lejos.H, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null);
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR);
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboLejos);
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, lejosId[0], 0);
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, lejosId[1]);
+            GLES30.glBufferData(GLES30.GL_PIXEL_PACK_BUFFER, Lejos.W * Lejos.H * 4, null, GLES30.GL_STREAM_READ);
+        }
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboLejos);
+        int[] vp = new int[4]; GLES30.glGetIntegerv(GLES30.GL_VIEWPORT, vp, 0);
+        GLES30.glViewport(0, 0, Lejos.W, Lejos.H);
+        GLES30.glDisable(GLES30.GL_SCISSOR_TEST); GLES30.glDisable(GLES30.GL_BLEND); GLES30.glDisable(GLES30.GL_DEPTH_TEST); GLES30.glDisable(GLES30.GL_CULL_FACE);
+        rect(-1, -1, 1, 1, 0, 0, 1, 1, 1);   // de cabeza, como en copiar()
+        float ap = aparece; aparece = 1; usarCamara(0, NADA, 1, 0); enviar(); aparece = ap;
+        GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, lejosId[1]);
+        GLES30.glReadPixels(0, 0, Lejos.W, Lejos.H, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, 0);
+        GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0);
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        GLES30.glViewport(vp[0], vp[1], vp[2], vp[3]);
+        lejosPedida = true;
+    }
+
+    /** En el hilo de las cuentas. */
+    private void pensar(Calibracion c, byte[] rgba) {
+        Lejos l = lejos;
+        if (l == null || l.c != c) { l = lejos = new Lejos(c); dibujado = l.inv.clone(); }
+        byte[] g = new byte[Lejos.W * Lejos.H];
+        for (int i = 0; i < g.length; i++) g[i] = rgba[i * 4 + 1];
+        long a = SystemClock.uptimeMillis();
+        l.mirar(g);
+        float d = 0; for (int e = 0; e < 4; e++) d = Math.max(d, Math.abs(l.inv[e] - dibujado[e]));
+        if (d < .004f) return;   // menos de medio grado: no se nota
+        float[] n = l.inv.clone();
+        Gl.Hecha[] x = tazon(c, lugares(c), dibujado, n);
+        if (lejos != l) return;   // mientras tanto se puso otra calibración
+        tazonNuevo = x; dibujado = n;
+        if (a - lejosDicho > 20000) { lejosDicho = a; Registro.anotar(String.format(java.util.Locale.US, "vista 3D, metros por esquina: adelante %.0f y %.0f, atrás %.0f y %.0f · cuentas en %d ms", 1 / n[0], 1 / n[1], 1 / n[2], 1 / n[3], SystemClock.uptimeMillis() - a)); }
+    }
+    private float[] dibujado;
+
     /** Las cuatro cámaras apiladas, tal como llegan. */
     private Bitmap copiar() {
         int w = anchoFoto, h = altoFoto;
@@ -448,9 +525,12 @@ public final class Escena {
         mezclar(); pintar(m, .05f, .055f, .06f, fuerza);
     }
 
-    private static Gl.Hecha[][] mallas(Calibracion c) {
-        // Tazón: líneas que salen del contorno del carro; plano cerca y subiendo lejos
-        int lado = 26, arco = 22, largo = 64, vueltas = 2 * (lado + largo) + 4 * arco, pasos = 64;
+    private static Gl.Malla[] subirDoble(Gl.Hecha[] h) { Gl.Malla[] r = new Gl.Malla[4]; for (int k = 0; k < 4; k++) { r[k] = new Gl.Malla(); r[k].subir(h[k].v, h[k].nv, h[k].i, h[k].ni, true); } return r; }
+
+    private static final int VUELTAS = 2 * (26 + 64) + 4 * 22, PASOS = 64;
+    /** Los puntos del tazón: líneas que salen del contorno del carro; plano cerca y subiendo lejos. */
+    private static float[] lugares(Calibracion c) {
+        int lado = 26, arco = 22, largo = 64, vueltas = VUELTAS, pasos = PASOS;
         float[][] r = new float[vueltas][4];
         int k = 0;
         float mx = c.ancho / 2, my = c.largo / 2;
@@ -467,17 +547,63 @@ public final class Escena {
             float d = (PLANO + LEJOS) * j / pasos, z = d > PLANO ? (d - PLANO) * (d - PLANO) * .6f : 0;
             for (int i = 0; i < vueltas; i++) { int p = (j * vueltas + i) * 3; xyz[p] = r[i][0] + r[i][2] * d; xyz[p + 1] = r[i][1] + r[i][3] * d; xyz[p + 2] = z; }
         }
-        return new Gl.Hecha[][]{porCamara(c, xyz, vueltas, pasos + 1, true, true), porCamara(c, reja(-mx, -my, mx, my, 40, 90), 40, 90, false, true),
+        return xyz;
+    }
+
+    /** El tazón con las distancias de antes (`a`) y las nuevas (`b`) en cada punto: la tarjeta gráfica pasa de unas a otras. */
+    private static Gl.Hecha[] tazon(Calibracion c, float[] xyz, float[] a, float[] b) {
+        int nx = VUELTAS, ny = PASOS + 1, n = nx * ny;
+        float[][] f = {fotos(c, xyz, n, a), a == b ? null : fotos(c, xyz, n, b)};
+        if (f[1] == null) f[1] = f[0];
+        Gl.Hecha[] m = new Gl.Hecha[4];
+        int[] otro = new int[n], q = new int[4];
+        for (int k = 0; k < 4; k++) {
+            float[] v = new float[n * 9]; int[] ix = new int[n * 6]; int s = 0, t = 0;
+            Arrays.fill(otro, -1);
+            for (int j = 0; j < ny - 1; j++) for (int i = 0; i < nx; i++) {
+                int i1 = (i + 1) % nx;
+                q[0] = j * nx + i; q[1] = j * nx + i1; q[2] = q[0] + nx; q[3] = q[1] + nx;
+                float ve = 0; for (int p : q) ve += f[0][(p * 4 + k) * 3 + 2] + f[1][(p * 4 + k) * 3 + 2];
+                if (ve < .01f) continue;
+                for (int p : q) if (otro[p] < 0) { otro[p] = s / 9; System.arraycopy(xyz, p * 3, v, s, 3); System.arraycopy(f[0], (p * 4 + k) * 3, v, s + 3, 3); System.arraycopy(f[1], (p * 4 + k) * 3, v, s + 6, 3); s += 9; }
+                for (int p = 0; p < 6; p++) ix[t++] = otro[q[ORDEN[p]]];
+            }
+            m[k] = new Gl.Hecha(Arrays.copyOf(v, s), s, Arrays.copyOf(ix, t), t);
+        }
+        return m;
+    }
+    private static final int[] ORDEN = {0, 1, 2, 2, 1, 3};
+    /** Para cada punto y cada cámara: lugar en la foto y cuánto pone. */
+    private static float[] fotos(Calibracion c, float[] xyz, int n, float[] inv) {
+        float[] r = new float[n * 12], w = new float[4], o = new float[3], l = new float[3];
+        for (int i = 0; i < n; i++) {
+            float x = xyz[i * 3], y = xyz[i * 3 + 1], z = xyz[i * 3 + 2], s = 0;
+            pesos(c, x, y, w);
+            if (z > 0) Calibracion.llevar(x, y, z, inv, l); else { l[0] = x; l[1] = y; l[2] = 0; }
+            for (int k = 0; k < 4; k++) {
+                if (w[k] == 0) continue;
+                c.punto(k, l[0], l[1], l[2], o); w[k] *= o[2] * c.libre(k, o[0], o[1]); s += w[k];
+                int p = (i * 4 + k) * 3; r[p] = Calibracion.s(o[0]); r[p + 1] = Calibracion.t(k, o[1]);
+            }
+            if (s > 0) for (int k = 0; k < 4; k++) r[(i * 4 + k) * 3 + 2] = w[k] / s;
+        }
+        return r;
+    }
+    private static float[] deFabrica(Calibracion c) { float[] r = new float[4]; for (int e = 0; e < 4; e++) r[e] = 1 / c.lejania[e]; return r; }
+
+    private static Gl.Hecha[][] mallas(Calibracion c) {
+        float[] xyz = lugares(c), inv = c.lejania == null ? null : deFabrica(c); float mx = c.ancho / 2, my = c.largo / 2; int vueltas = VUELTAS, pasos = PASOS;
+        return new Gl.Hecha[][]{inv != null ? tazon(c, xyz, inv, inv) : porCamara(c, xyz, vueltas, pasos + 1, true, true), porCamara(c, reja(-mx, -my, mx, my, 40, 90), 40, 90, false, true),
                 porCamara(c, reja(-3.4f, -5.9f, 3.4f, 5.9f, 86, 148), 86, 148, false, true), porCamara(c, reja(-4.2f, -6.4f, 4.2f, 6.4f, 106, 160), 106, 160, false, false),
                 porCamara(c, reja(-8, -9.5f, 8, 9.5f, 100, 120), 100, 120, false, true), {cielo(c, xyz, vueltas, pasos + 1)}};
     }
 
     /** La parte del tazón que ninguna cámara alcanza a ver y su borde de arriba: se pinta del color del cielo, sin corte. */
     private static Gl.Hecha cielo(Calibracion c, float[] xyz, int nx, int ny) {
-        float[] v = new float[nx * ny * 6], w = new float[4], o = new float[3];
+        float[] v = new float[nx * ny * 6], w = new float[4], o = new float[3], l = new float[3], inv = c.lejania == null ? null : deFabrica(c);
         for (int i = 0; i < nx * ny; i++) {
             float x = xyz[i * 3], y = xyz[i * 3 + 1], z = xyz[i * 3 + 2], s = 0;
-            if (z > 0) { pesos(c, x, y, w); for (int k = 0; k < 4; k++) if (w[k] > 0) { c.punto(k, x, y, z, o); s = Math.max(s, o[2] * c.libre(k, o[0], o[1])); } } else s = 1;
+            if (z > 0) { pesos(c, x, y, w); for (int k = 0; k < 4; k++) if (w[k] > 0) { if (inv == null) c.punto(k, x, y, z, o); else { Calibracion.llevar(x, y, z, inv, l); c.punto(k, l[0], l[1], l[2], o); } s = Math.max(s, o[2] * c.libre(k, o[0], o[1])); } } else s = 1;
             float b = Math.max(0, Math.min(1, (ny - 1 - i / nx) / 14f)), q = Math.min(b * b * (3 - 2 * b), Math.max(0, Math.min(1, (s - .1f) / .8f)));
             System.arraycopy(xyz, i * 3, v, i * 6, 3); v[i * 6 + 5] = 1 - q;
         }
@@ -589,6 +715,7 @@ public final class Escena {
         GLES30.glUniformMatrix4fv(Gl.u(pr, "m"), 1, false, m, 0);
         GLES30.glUniformMatrix4fv(Gl.u(pr, "st"), 1, false, st, 0);
         GLES30.glUniform4f(Gl.u(pr, "g"), luz * aparece, luz * aparece, luz * aparece, negro);
+        GLES30.glUniform1f(Gl.u(pr, "k"), pasando);
     }
 
     /** Las cuentas apuntan a la imagen apilada: aquí la cámara `k` ocupa toda la imagen. */
@@ -752,7 +879,7 @@ public final class Escena {
         sombra(c, PV, .08f, .96f);
         // la pared del tazón que queda entre quien mira y el carro se ve por afuera: no se dibuja, para que no tape lo de adentro
         GLES30.glEnable(GLES30.GL_CULL_FACE); GLES30.glCullFace(GLES30.GL_BACK); GLES30.glFrontFace(GLES30.GL_CW);
-        unir(tazon, PV);
+        pasando = pasoTazon; unir(tazon, PV); pasando = 0;
         if (cielo != null && luz.tono >= 0) {
             mezclar(); GLES30.glUseProgram(progL);
             GLES30.glUniformMatrix4fv(Gl.u(progL, "m"), 1, false, PV, 0); GLES30.glUniform4f(Gl.u(progL, "c"), luz.gris, luz.gris, luz.gris, 1);

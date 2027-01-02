@@ -30,6 +30,7 @@ final class Gl {
         }
         GLES30.glBindAttribLocation(p, 0, "p");
         GLES30.glBindAttribLocation(p, 1, "q");
+        GLES30.glBindAttribLocation(p, 2, "r");
         GLES30.glLinkProgram(p);
         GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, ok, 0);
         if (ok[0] == 0) throw new IllegalStateException("programa: " + GLES30.glGetProgramInfoLog(p));
@@ -58,7 +59,10 @@ final class Gl {
         private final int[] id = new int[3];
         private int n;
 
-        void subir(float[] v, int nv, int[] ix, int ni) {
+        void subir(float[] v, int nv, int[] ix, int ni) { subir(v, nv, ix, ni, false); }
+        /** `doble`: 9 números por punto; los tres últimos son el lugar en la foto hacia el que se está pasando. */
+        void subir(float[] v, int nv, int[] ix, int ni, boolean doble) {
+            int paso = doble ? 36 : 24;
             if (id[0] == 0) { GLES30.glGenVertexArrays(1, id, 0); GLES30.glGenBuffers(2, id, 1); }
             GLES30.glBindVertexArray(id[0]);
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, id[1]);
@@ -68,15 +72,17 @@ final class Gl {
             GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, id[2]);
             GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, ni * 4, b, GLES30.GL_STATIC_DRAW);
             GLES30.glEnableVertexAttribArray(0);
-            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 24, 0);
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, paso, 0);
             GLES30.glEnableVertexAttribArray(1);
-            GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, 24, 12);
+            GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, paso, 12);
+            if (doble) { GLES30.glEnableVertexAttribArray(2); GLES30.glVertexAttribPointer(2, 3, GLES30.GL_FLOAT, false, paso, 24); }
             GLES30.glBindVertexArray(0);
             n = ni;
         }
 
         /** El contexto de dibujo es nuevo: lo subido ya no existe. */
         void olvidar() { id[0] = 0; n = 0; }
+        void borrar() { if (id[0] != 0) { GLES30.glDeleteVertexArrays(1, id, 0); GLES30.glDeleteBuffers(2, id, 1); } olvidar(); }
 
         void dibujar() {
             if (n == 0) return;
