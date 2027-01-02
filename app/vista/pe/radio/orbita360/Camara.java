@@ -56,7 +56,7 @@ final class Camara {
     private final File orden, dir;
     private String video = "", estado = "", salto = "";
     private android.media.MediaPlayer mp;
-    private boolean cambiando; private int vez;
+    private boolean cambiando; private int vez, dura; private long desde, ultima;
     private String[] leerOrden() { try { String[] q = Almacen.leer(orden).trim().split("\n"); return q.length < 3 || !new File(dir, q[0]).exists() ? new String[]{"", "", ""} : q; } catch (Exception e) { return new String[]{"", "", ""}; } }
     /** Devuelve si el video se encarga de la imagen. */
     private boolean conVideo() {
@@ -64,10 +64,10 @@ final class Camara {
         if (!q[0].equals(video)) { if (!cambiando && Servicio.yo != null) { cambiando = true; Servicio s = Servicio.yo; s.ui.post(s::otraImagen); } return true; }   // la superficie no puede pasar de foto a video: se arma otra
         if (video.isEmpty()) return false;
         try {
-            if (mp == null) { mp = new android.media.MediaPlayer(); mp.setDataSource(new File(dir, video).getPath()); mp.setSurface(pantalla); mp.setLooping(true); mp.prepare(); mp.start(); estado = "anda"; salto = ""; }
+            if (mp == null) { mp = new android.media.MediaPlayer(); mp.setOnErrorListener((m, a, b) -> { Log.w("Camara", "el video falló (" + a + ", " + b + "): se abre de nuevo"); if (mp == m) { desde = m == null ? 0 : ultima; soltarVideo(); } return true; }); mp.setDataSource(new File(dir, video).getPath()); mp.setSurface(pantalla); mp.setLooping(true); mp.prepare(); dura = mp.getDuration(); mp.start(); estado = "anda"; if (desde > 0) { mp.seekTo(desde, android.media.MediaPlayer.SEEK_CLOSEST); desde = 0; salto = q[2]; } else salto = ""; }
             if (!q[2].equals(salto)) { salto = q[2]; mp.seekTo((long) (Float.parseFloat(q[2].split(" ")[0]) * 1000), android.media.MediaPlayer.SEEK_CLOSEST); }
             if (!q[1].equals(estado)) { estado = q[1]; if (estado.equals("pausa")) mp.pause(); else mp.start(); }
-            if (++vez % 4 == 0) Almacen.escribir(new File(dir, "pos.txt"), (mp.getCurrentPosition() / 1000f + " " + mp.getDuration() / 1000f).getBytes());
+            if (++vez % 4 == 0) Almacen.escribir(new File(dir, "pos.txt"), ((ultima = mp.getCurrentPosition()) / 1000f + " " + dura / 1000f).getBytes());
             if (!viva) { viva = true; recibe = mira; aviso.camara(true, null); }
         } catch (Exception e) { Log.w("Camara", "video", e); }
         return true;
