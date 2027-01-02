@@ -83,7 +83,7 @@ public final class Menu extends Activity {
                 LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER); c.setBackground(caja(CAJA, 0xFF4B545B, 14));
                 c.addView(new Dibujo(k[1]), px(104), px(104));
                 TextView n = texto(k[0], 22, TEXTO); n.setGravity(Gravity.CENTER); n.setPadding(0, px(8), 0, 0); c.addView(n);
-                c.setOnClickListener(x -> { if (k[0].equals("Grabaciones")) startActivity(new Intent(this, Grabaciones.class)); else if (k[0].equals("Actualizar")) new Act(this).check(); else if (k[0].equals("Guardar informe")) informe(); else abrir(k[0]); });
+                c.setOnClickListener(x -> { if (k[0].equals("Grabaciones")) startActivity(new Intent(this, Grabaciones.class)); else if (k[0].equals("Actualizar")) new Act(this).check(); else if (k[0].equals("Guardar informe")) informe(); else if (k[0].equals("Avanzado")) driver(); else abrir(k[0]); });
                 LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(px(250), px(216)); l.setMargins(px(16), px(20), px(16), px(20));
                 r.addView(c, l);
             }
@@ -166,7 +166,7 @@ public final class Menu extends Activity {
         titulo("Pruebas");
         si("Modo test", "Muestra el botón Guardar en la cámara. Cada toque deja en el USB una carpeta nueva con las 4 cámaras, todas las vistas y los datos del carro", "modo_test");
     }
-    private void driver() { startActivity(new Intent(this, PruebaCamara.class).putExtra("driver", true)); }
+    private void driver() { startActivity(new Intent(this, PruebaCamara.class).putExtra("flujo", true)); }
 
     private void tipoDeCamara() {
         TextView x = texto(Tipo.de(aj).cual == Tipo.CUATRO_1080 ? "1080p, las 4  ▾" : Tipo.de(aj).juntas ? "720p, con 360  ▾" : "1080p, de a una  ▾", 19, AZUL);
