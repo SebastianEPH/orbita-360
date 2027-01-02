@@ -98,6 +98,9 @@ agregar el caso a `pruebas/ReglasPrueba.java` y correr `pruebas/reglas.sh`. En l
   Que salga bien con una NO significa que sirvan las cuatro juntas.
   **Tipo de cámara** (`Tipo`, ajuste `tipo_camara`, menú → Ajustes): la radio no lo detecta, lo elige el dueño y queda guardado; de fábrica, 720p AHD a 25. En 720p, las cuatro juntas y 360. En 1080p se recibe **una por vez** (`Servicio.mirar` → `Camara.mirar` cierra, cambia la entrada y abre):
   sin vista desde arriba, 3D, llantas, guías, grabación ni calibración, y en espera queda lista la de atrás. Nunca se muestra una cámara con el nombre de otra (`Camara.recibe`). Por ahora el dueño usa las de 720p. Falta verlo en la radio, incluido qué entrada es cada cámara (se supone el orden de `FRANJA`).
+  **Pedir canal 4 con 1080p no sirve** (leído en `libsensor_tp2815.so`): solo los modos AHD de 720p miran si el canal es 4; los de 1080p configuran siempre una cámara. No hace falta probarlo en el carro.
+  Para las cuatro habría que cambiar dos archivos de 32 bits de vendor: `lib/libsensor_tp2815.so` (modo nuevo, 1920×4320) y `lib/hw/camera.sp9863a.so` (su lista de tamaños tiene 1280×2880 y no 1920×4320). Idea sin grabar particiones, sin probar: montarlos encima solo hasta reiniciar,
+  con el `nwdcommand.cmd` de la radio (root desde el USB, ver `Radio_K4811_Mods/docs/HOW_IT_WORKS.md`).
   Además `sprd_camera.ko` declara un máximo de 4672×3504 y cuatro de 1080p apiladas miden 1920×4320: no se sabe si es un límite real. Haría falta otro `libsensor` en la partición vendor (riesgo de dejar la radio sin arrancar).
 - El 4:3 que ve en la app original es la forma en que ella la dibuja (ver arriba).
 
