@@ -58,7 +58,9 @@ public final class PruebaCamara extends Activity {
         boolean seVe() { return cuadros > 0 && contraste > 10 && parecido < .6f; } }
 
     private ImageView imagen;
-    private TextView estado, boton, cuatro, ver;
+    private TextView estado, boton, cuatro, ver, driver, cartel;
+    /** Se abrió con «Instalar driver»: solo eso y la prueba de las cuatro. */
+    private boolean soloDriver;
     private LinearLayout lista;
     private volatile boolean corre, parar;
     private volatile String motivo;
@@ -72,9 +74,13 @@ public final class PruebaCamara extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        soloDriver = getIntent().getBooleanExtra("driver", false);
         LinearLayout v = new LinearLayout(this); v.setBackgroundColor(0xFF000000); v.setPadding(px(24), px(20), px(24), px(20));
         LinearLayout i = new LinearLayout(this); i.setOrientation(LinearLayout.VERTICAL);
-        i.addView(texto("Probar cámaras", 26, TEXTO));
+        LinearLayout ar = new LinearLayout(this); ar.setGravity(Gravity.CENTER_VERTICAL);
+        ar.addView(texto(soloDriver ? "Instalar driver" : "Probar cámaras", 26, TEXTO), new LinearLayout.LayoutParams(0, -2, 1));
+        cartel = texto("", 18, 0xFFFFFFFF); cartel.setPadding(px(16), px(6), px(16), px(6)); ar.addView(cartel);
+        i.addView(ar, new LinearLayout.LayoutParams(px(736), -2));
         FrameLayout m = new FrameLayout(this); m.setBackground(caja(CAJA, 14));
         imagen = new ImageView(this); m.addView(imagen, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(px(736), px(414)); lm.topMargin = px(14); i.addView(m, lm);
@@ -82,6 +88,7 @@ public final class PruebaCamara extends Activity {
         estado.setPadding(0, px(14), 0, px(14)); i.addView(estado, new LinearLayout.LayoutParams(px(736), 0, 1));
         LinearLayout f = new LinearLayout(this);
         boton = boton("Una cámara", AZUL); boton.setOnClickListener(x -> { if (corre) cortar("La detuviste"); else empezar(); }); f.addView(boton);
+        driver = boton("Instalar driver", AZUL); driver.setOnClickListener(x -> { if (!corre) { alEmpezar = this::instalar; empezar(); alEmpezar = this::probar; } }); f.addView(driver);
         cuatro = boton("Las 4 en 1080p", AZUL); cuatro.setOnClickListener(x -> { if (!corre) empezarCuatro(); }); f.addView(cuatro);
         ver = boton("Ver en 360", VERDE); ver.setVisibility(View.GONE); f.addView(ver);
         TextView s = boton("Salir", 0xFF2A3035); s.setOnClickListener(x -> finish()); f.addView(s);
@@ -90,6 +97,15 @@ public final class PruebaCamara extends Activity {
         ScrollView sc = new ScrollView(this); lista = new LinearLayout(this); lista.setOrientation(LinearLayout.VERTICAL); sc.addView(lista);
         LinearLayout.LayoutParams ls = new LinearLayout.LayoutParams(0, -1, 1); ls.leftMargin = px(24); v.addView(sc, ls);
         setContentView(v);
+        if (soloDriver) estado.setText("1. Deja el USB puesto.\n2. Toca «Instalar driver».\n3. Cuando te lo pida, saca el USB y vuelve a ponerlo.\n\nArriba a la derecha verás si quedó instalado.");
+        reposo();
+    }
+    /** Sin nada corriendo: qué botones salen, y si el driver está puesto. */
+    private void reposo() {
+        boolean si = Tipo.ofrece(this, 1920, 4320);
+        cartel.setText(si ? "✓  Driver nuevo INSTALADO" : "Driver: el original"); cartel.setBackground(caja(si ? VERDE : 0xFF3A4249, 10));
+        boton.setText("Una cámara"); boton.setVisibility(soloDriver ? View.GONE : View.VISIBLE);
+        driver.setVisibility(si ? View.GONE : View.VISIBLE); cuatro.setVisibility(si || !soloDriver ? View.VISIBLE : View.GONE);
     }
     private TextView boton(String s, int c) { TextView t = texto(s, 21, 0xFFFFFFFF); t.setGravity(Gravity.CENTER); t.setBackground(caja(c, 14)); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(px(172), px(66)); l.rightMargin = px(16); t.setLayoutParams(l); return t; }
 
@@ -119,7 +135,7 @@ public final class PruebaCamara extends Activity {
         if (no != null) { estado.setText(no + ". La prueba solo se hace con el carro quieto."); return; }
         if (checkSelfPermission("android.permission.CAMERA") != android.content.pm.PackageManager.PERMISSION_GRANTED) { requestPermissions(new String[]{"android.permission.CAMERA"}, 1); return; }
         corre = true; parar = false; motivo = null;
-        boton.setText("Detener"); cuatro.setVisibility(View.GONE); ver.setVisibility(View.GONE); lista.removeAllViews(); imagen.setImageBitmap(null); estado.setTextColor(TEXTO);
+        boton.setText("Detener"); boton.setVisibility(View.VISIBLE); driver.setVisibility(View.GONE); cuatro.setVisibility(View.GONE); ver.setVisibility(View.GONE); lista.removeAllViews(); imagen.setImageBitmap(null); estado.setTextColor(TEXTO);
         new Thread(alEmpezar, "prueba-camara").start();
     }
     private Runnable alEmpezar = this::probar;
@@ -131,9 +147,25 @@ public final class PruebaCamara extends Activity {
     private static final String DRIVER = "sys.orbita.driver";
 
     private void empezarCuatro() {
-        new Cuadro(this).aviso("Probar las 4 en 1080p", "Necesitas las 4 cámaras de 1080p conectadas y el USB con la carpeta OrbitaDriver.\n\nSe pone un driver de prueba que dura solo hasta reiniciar la radio. Si algo se ve raro, apágala y enciéndela: vuelve todo lo original.", "Empezar", () -> {
+        new Cuadro(this).aviso("Probar las 4 en 1080p", "Necesitas las 4 cámaras de 1080p conectadas." + (Tipo.ofrece(this, 1920, 4320) ? "" : " El driver nuevo no está instalado: primero se instala.") + "\n\nSi algo se ve raro, apaga la radio y enciéndela: vuelve todo lo original.", "Empezar", () -> {
             alEmpezar = this::probarCuatro; empezar(); alEmpezar = this::probar;
         }, "Cancelar");
+    }
+
+    /** Solo poner el driver, y decir si quedó. */
+    private void instalar() {
+        Context c = getApplicationContext();
+        Registro.anotar("instalar driver: empieza");
+        Servicio.prestar(true);
+        String no; try { no = ponerDriver(c); } catch (RuntimeException q) { Registro.falla("instalar driver", q); no = "Falló: " + q; }
+        ModoSensor.avisar(c, "sys.orbita.pide", "0");
+        Servicio.prestar(false);
+        Registro.anotar("instalar driver: " + (no == null ? "INSTALADO" : no));
+        final String z = no;
+        runOnUiThread(() -> {
+            corre = false; reposo();
+            estado.setText(z == null ? "✓  DRIVER INSTALADO\n\nCon las 4 cámaras de 1080p conectadas, toca «Las 4 en 1080p» para ver si llegan.\nDura hasta reiniciar la radio." : "✗  NO SE INSTALÓ\n\n" + z + ".");
+        });
     }
 
     /** Devuelve null si el driver quedó puesto; si no, qué pasó. */
@@ -198,7 +230,7 @@ public final class PruebaCamara extends Activity {
         String z = s + "\n\n" + (repuesto ? "Las cámaras volvieron al modo de antes. " : "Falta reponer el modo de las cámaras: se hace solo al reiniciar la radio. ") + (no != null ? "" : "El driver de prueba se va al reiniciar. ") + (guardado ? "Guardado en OrbitaPrueba4x1080/" + d.getName() + ". Espera 10 segundos antes de sacar el USB." : "");
         final Resultado g = mejor;
         runOnUiThread(() -> {
-            corre = false; boton.setText("Una cámara"); cuatro.setVisibility(View.VISIBLE); estado.setText(z);
+            corre = false; reposo(); estado.setText(z);
             if (g == null || g.buenas < 2) return;
             ver.setVisibility(View.VISIBLE);
             ver.setOnClickListener(q -> {
@@ -263,7 +295,7 @@ public final class PruebaCamara extends Activity {
                 : senal ? "La radio notó una señal, pero ninguna imagen se entendió."
                 : "No hubo imagen con ningún modo.";
         String z = s + "\n\n" + (repuesto ? "Todo quedó como estaba. " : "Falta reponer el modo de las 4 cámaras: se hace solo al reiniciar la radio. ") + (donde == null ? "No había USB: las fotos no se guardaron." : "Guardado en el USB: " + donde);
-        runOnUiThread(() -> { corre = false; boton.setText("Una cámara"); cuatro.setVisibility(View.VISIBLE); estado.setText(z); });
+        runOnUiThread(() -> { corre = false; reposo(); estado.setText(z); });
     }
 
     private void agregar(Resultado x, Bitmap b) {
