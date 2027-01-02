@@ -81,7 +81,7 @@ public final class PruebaCamara extends Activity {
         LinearLayout v = new LinearLayout(this); v.setBackgroundColor(0xFF000000); v.setPadding(px(24), px(20), px(24), px(20));
         LinearLayout i = new LinearLayout(this); i.setOrientation(LinearLayout.VERTICAL);
         LinearLayout ar = new LinearLayout(this); ar.setGravity(Gravity.CENTER_VERTICAL);
-        ar.addView(texto(flujo ? "Cámaras 1080p" : soloDriver ? "Instalar driver" : "Probar cámaras", 26, TEXTO), new LinearLayout.LayoutParams(0, -2, 1));
+        ar.addView(texto(flujo ? "Avanzado · Cámaras 1080p" : soloDriver ? "Instalar driver" : "Probar cámaras", 26, TEXTO), new LinearLayout.LayoutParams(0, -2, 1));
         cartel = texto("", 18, 0xFFFFFFFF); cartel.setPadding(px(16), px(6), px(16), px(6)); ar.addView(cartel);
         i.addView(ar, new LinearLayout.LayoutParams(px(736), -2));
         FrameLayout m = new FrameLayout(this); m.setBackground(caja(CAJA, 14));
@@ -95,6 +95,7 @@ public final class PruebaCamara extends Activity {
         cuatro = boton(flujo ? "Paso 2 · Probar las 4 cámaras" : "Las 4 en 1080p", AZUL); cuatro.setOnClickListener(x -> { if (!corre) empezarCuatro(); }); f.addView(cuatro);
         ver = boton("Ver en 360", VERDE); ver.setVisibility(View.GONE); f.addView(ver);
         if (flujo) { f.setOrientation(LinearLayout.VERTICAL); for (TextView bp : new TextView[]{driver, cuatro, ver}) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(560), px(74)); lp.bottomMargin = px(12); bp.setLayoutParams(lp); bp.setTextSize(22); } }
+        if (flujo) { TextView mas = boton("Más opciones", 0xFF2A3035); mas.setOnClickListener(x -> startActivity(new android.content.Intent(this, Menu.class).putExtra("pagina", "Avanzado"))); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(560), px(60)); lp.topMargin = px(6); mas.setLayoutParams(lp); mas.setTextSize(18); f.addView(mas); }
         TextView s = boton("Salir", 0xFF2A3035); s.setOnClickListener(x -> finish()); f.addView(s);
         i.addView(f);
         v.addView(i, new LinearLayout.LayoutParams(-2, -1));
