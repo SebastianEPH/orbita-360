@@ -90,6 +90,9 @@ agregar el caso a `pruebas/ReglasPrueba.java` y correr `pruebas/reglas.sh`. En l
 - **El corte no lo hace la radio.** El chip de entrada (TP2815, `libsensor_tp2815.so`) se programa para una señal de 1280×720 con 750 líneas en total (registros 0x17-0x1d: `00 19 D0 25 … 07 BC`; 1980×750 a 25 fps) y toma las 720 con imagen;
   las otras 30 son la pausa entre cuadros. Después no hay recorte: desde 0,0 hasta 1280×2880. El resto no viene en el cable: lo decide la electrónica de cada cámara.
 - Con las 4 cámaras a la vez el controlador solo tiene 1280×2880 (HD). 1920×1080, NTSC y PAL existen solo para una cámara sola: por eso las Full HD no se detectan.
+- **¿Cuatro cámaras de 1080p? El chip puede; el controlador de esta radio no lo trae** (leído en el firmware el 01-01-2027, sin probar en la radio). Son dos puertos con chips distintos: el RCA amarillo entra por un TP9950 (una cámara, con modos de 1080p) y el de las 4 cámaras por el TP2815.
+  `libsensor_tp2815.so` programa el modo de cuatro canales con el enlace de 297M (`0x20=44 15=0d 25=04 26=03 27=09 29=02 14=44`), que el controlador público del chip (sunplus-plus1/linux, `tp2815.c`) llama «hasta 4×720p»; para 4×1080p hace falta el de 594M, que usa los mismos 4 carriles. En 1080p solo hay modo de una cámara.
+  Además `sprd_camera.ko` declara un máximo de 4672×3504 y cuatro de 1080p apiladas miden 1920×4320: no se sabe si es un límite real. Haría falta otro `libsensor` en la partición vendor (riesgo de dejar la radio sin arrancar).
 - El 4:3 que ve en la app original es la forma en que ella la dibuja (ver arriba).
 
 ## Falta
