@@ -86,7 +86,7 @@ public final class PruebaCamara extends Activity {
         i.addView(ar, new LinearLayout.LayoutParams(px(736), -2));
         FrameLayout m = new FrameLayout(this); m.setBackground(caja(CAJA, 14));
         imagen = new ImageView(this); m.addView(imagen, new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(px(736), px(flujo ? 250 : 414)); lm.topMargin = px(14); i.addView(m, lm);
+        LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(px(736), px(flujo ? 210 : 414)); lm.topMargin = px(14); i.addView(m, lm);
         estado = texto("Antes de empezar:\n1. Con el carro apagado, desconecta las cuatro cámaras y conecta solo la que quieres probar, en cualquiera de las cuatro entradas.\n2. Enciende, deja la palanca en P y toca «Una cámara». Tarda entre 1 y 2 minutos.", 18, TENUE);
         estado.setPadding(0, px(14), 0, px(14)); i.addView(estado, new LinearLayout.LayoutParams(px(736), 0, 1));
         LinearLayout f = new LinearLayout(this);

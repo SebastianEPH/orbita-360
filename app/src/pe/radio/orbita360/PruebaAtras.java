@@ -208,11 +208,12 @@ public final class PruebaAtras extends Activity {
         CompletableFuture<SurfaceTexture> lista = new CompletableFuture<>();
         runOnUiThread(() -> {
             pantalla = new TextureView(this);
+            java.util.Arrays.fill(puesto, 0);
             pantalla.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
                 @Override public void onSurfaceTextureAvailable(SurfaceTexture s, int w, int a) { lista.complete(s); }
                 @Override public void onSurfaceTextureSizeChanged(SurfaceTexture s, int w, int a) { }
                 @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture s) { return false; }   // la suelta quien la usa, después de cerrar la cámara
-                @Override public void onSurfaceTextureUpdated(SurfaceTexture s) { }
+                @Override public void onSurfaceTextureUpdated(SurfaceTexture s) { derecha(s); }
             });
             pantalla.setOnClickListener(x -> cortar("toque"));
             int w = raiz.getWidth(); raiz.addView(pantalla, new FrameLayout.LayoutParams(w, w * 9 / 16, Gravity.CENTER));
@@ -229,6 +230,19 @@ public final class PruebaAtras extends Activity {
         if (st != null) st.release();
         runOnUiThread(() -> { raiz.removeView(pantalla); pantalla = null; for (int i = 0; i < raiz.getChildCount(); i++) raiz.getChildAt(i).setVisibility(View.VISIBLE); });
         return fin;
+    }
+
+    private final float[] giro = new float[16], puesto = new float[16];
+    /** Android gira la imagen según lo que declara la cámara, y en esta radio eso la deja de lado: se deshace, para verla tal como llega. */
+    private void derecha(SurfaceTexture s) {
+        if (pantalla == null) return;
+        s.getTransformMatrix(giro);
+        if (java.util.Arrays.equals(giro, puesto)) return;
+        System.arraycopy(giro, 0, puesto, 0, 16);
+        float w = pantalla.getWidth(), a = pantalla.getHeight(); float[] g = giro;
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        m.setValues(new float[]{g[0], -g[4] * w / a, w * (g[4] + g[12]), g[1] * a / w, -g[5], a * (g[5] + g[13]), 0, 0, 1});
+        pantalla.setTransform(m); pantalla.invalidate();
     }
 
     // ======================= una cámara abierta =======================
