@@ -19,7 +19,8 @@ import android.widget.TextView;
 public final class Cam extends Activity {
     private static final int TEXTO = 0xFFF0F3F5, TENUE = 0xFF9AA5AD, CAJA = 0xFF191D20, AZUL = 0xFF1E8CFF, GRIS = 0xFF2A3035, ROJO = 0xFFFF5A4F;
     private Ajuste aj;
-    private FrameLayout marco;
+    /** `hueco`: del tamaño justo de la imagen cuadrada, dentro del marco. */
+    private FrameLayout marco, hueco;
     private TextureView pantalla;
     private TextView estado, nota, radio, usb, cual;
     private Surface salida;
@@ -36,8 +37,9 @@ public final class Cam extends Activity {
         aj = new Ajuste(this);
         LinearLayout v = new LinearLayout(this); v.setBackgroundColor(0xFF000000); v.setPadding(px(24), px(20), px(24), px(20));
         LinearLayout i = new LinearLayout(this); i.setOrientation(LinearLayout.VERTICAL);
-        marco = new FrameLayout(this); marco.setBackground(caja(CAJA)); marco.setClipChildren(true);
+        marco = new FrameLayout(this); marco.setBackground(caja(CAJA)); hueco = new FrameLayout(this);
         nota = texto("", 20, TENUE); nota.setGravity(Gravity.CENTER); nota.setPadding(px(40), 0, px(40), 0);
+        marco.addView(hueco, new FrameLayout.LayoutParams(0, 0, Gravity.CENTER));
         marco.addView(nota, new FrameLayout.LayoutParams(-1, -1));
         i.addView(marco, new LinearLayout.LayoutParams(-1, 0, 1));
         estado = texto("", 21, TEXTO); estado.setPadding(px(4), px(14), 0, 0); i.addView(estado);
@@ -103,7 +105,7 @@ public final class Cam extends Activity {
         quitar(); cam = null;
     }
     private void quitar() {
-        if (pantalla != null) marco.removeView(pantalla);
+        if (pantalla != null) hueco.removeView(pantalla);
         final Surface s = salida; final SurfaceTexture st = pantalla == null ? null : pantalla.getSurfaceTexture();
         pantalla = null; salida = null;
         marco.postDelayed(() -> { if (s != null) s.release(); if (st != null) st.release(); }, 1500);   // después de que la cámara la suelte
@@ -121,15 +123,17 @@ public final class Cam extends Activity {
             @Override public void onSurfaceTextureUpdated(SurfaceTexture s) { if (pantalla == t) giro.enderezar(t, s); }
         });
         giro.olvidar();
-        marco.addView(t, 0, medida());
+        hueco.addView(t, medida());
     }
     private final Giro giro = new Giro();
-    /** El recorte llena el marco: la imagen entera es más grande y lo que sobra queda fuera. */
+    /** El cuadrado llena el hueco: la imagen entera es más grande y lo que sobra queda fuera. */
     private FrameLayout.LayoutParams medida() {
         int w = anchoImagen(), al = w * 9 / 16; int[] r = Recorte.cuadrado(w, al);
         float e = Math.min(marco.getWidth() / (float) r[1], marco.getHeight() / (float) al);
         FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(Math.round(w * e), Math.round(al * e));
-        l.leftMargin = Math.round((marco.getWidth() - r[1] * e) / 2 - r[0] * e); l.topMargin = Math.round((marco.getHeight() - al * e) / 2);
+        l.gravity = Gravity.TOP | Gravity.LEFT; l.leftMargin = -Math.round(r[0] * e);
+        android.view.ViewGroup.LayoutParams h = hueco.getLayoutParams(); int a = Math.round(r[1] * e);
+        if (h.width != a || h.height != l.height) { h.width = a; h.height = l.height; hueco.setLayoutParams(h); }
         l.rightMargin = -l.width;   // que el marco no la achique
         return l;
     }
@@ -146,7 +150,7 @@ public final class Cam extends Activity {
         if (pantalla != null) {
             pantalla.setAlpha(ve ? 1 : 0);
             FrameLayout.LayoutParams n = medida(), l = (FrameLayout.LayoutParams) pantalla.getLayoutParams();
-            if (n.width != l.width || n.leftMargin != l.leftMargin || n.topMargin != l.topMargin) pantalla.setLayoutParams(n);
+            if (n.width != l.width || n.leftMargin != l.leftMargin) pantalla.setLayoutParams(n);
         }
     }
 }
