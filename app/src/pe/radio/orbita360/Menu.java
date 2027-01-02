@@ -163,7 +163,7 @@ public final class Menu extends Activity {
         titulo("Cámaras");
         tipoDeCamara();
         accion("Probar cámaras", "Una cámara suelta en todos los modos, o las 4 de 1080p juntas con el driver de prueba. Al final deja todo como estaba", () -> startActivity(new Intent(this, PruebaCamara.class)));
-        accion("Cámara de atrás (RCA amarillo)", "Busca la cámara de esa entrada, la prueba junto con el 360 y la muestra en vivo. No necesita la señal de reversa", () -> startActivity(new Intent(this, PruebaAtras.class)));
+        accion("Cámara de atrás", "Busca en qué entrada de video está, la deja por defecto, la muestra en vivo y toma capturas. No necesita la señal de reversa", () -> startActivity(new Intent(this, PruebaAtras.class)));
         titulo("Pruebas");
         si("Modo test", "Muestra el botón Guardar en la cámara. Cada toque deja en el USB una carpeta nueva con las 4 cámaras, todas las vistas y los datos del carro", "modo_test");
     }

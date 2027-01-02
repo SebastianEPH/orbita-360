@@ -105,7 +105,9 @@ agregar el caso a `pruebas/ReglasPrueba.java` y correr `pruebas/reglas.sh`. En l
   Además `sprd_camera.ko` declara un máximo de 4672×3504 y cuatro de 1080p apiladas miden 1920×4320: no se sabe si es un límite real. Haría falta otro `libsensor` en la partición vendor (riesgo de dejar la radio sin arrancar).
 - **Cámara de atrás por el RCA amarillo** (`PruebaAtras`, Avanzado → «Cámara de atrás»; pedido del dueño): las 4 en 1080p no se pudo, así que una de esas cámaras (AHD 1080p a 25) va sola a esa entrada: chip TP9950, cámara **0** de Android, independiente del TP2815.
   **La abre la app, sin señal de reversa** (el dueño no quiere depender del cable del LED; **estas cámaras van con 5 V, no con 12**, según comprobó el dueño: en el carro, del ACC con un convertidor de 12 a 5 V). El modo va en `persist.vendor.sensor.back.channel` (0 a 3) y `.mode`, que el controlador lee al abrir. Busca la imagen, cuenta cuadros junto con el 360, la muestra en vivo y repone todo.
-  Darle 12 V al cable de reversa no sirve para probarla: con la app 360 instalada, la de fábrica abre el 360. Probado solo en emulador; **falta en la radio**. Si funciona, lo siguiente es la vista «atrás» con esta cámara.
+  Recorre las 4 entradas del chip (también sirven los otros cables de video) y las lista con su foto; la persona elige una y la **deja por defecto** (prefs `prueba_atras`: `entrada`, `modo`, `defecto`; foto en `files/atras_defecto.jpg`). Por ahora solo la usa esa pantalla, no la vista «atrás».
+  **Tomar captura** guarda en `OrbitaPruebaAtras/` del USB o, sin USB, de la memoria de la radio. **En la radio ya detectó la cámara** (dueño, 02-01-2027); falta saber en qué entrada y si va junto con el 360.
+  Darle 12 V al cable de reversa no sirve para probarla: con la app 360 instalada, la de fábrica abre el 360. Lo siguiente es la vista «atrás» con esta cámara.
 - El 4:3 que ve en la app original es la forma en que ella la dibuja (ver arriba).
 
 ## Falta

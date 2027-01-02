@@ -28,6 +28,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
@@ -38,7 +39,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Prueba la otra entrada de cámara de la radio: el RCA amarillo (chip TP9950, cámara 0 de Android), que es independiente del puerto de las cuatro. La abre la app, sin ninguna señal de reversa.
- * Busca en qué entrada y modo hay imagen, comprueba si puede andar a la vez que las cuatro del 360 y deja verla en vivo a pantalla completa. Al terminar, todo queda como estaba.
+ * Busca en qué entrada y modo hay imagen, comprueba si puede andar a la vez que las cuatro del 360 y deja verla en vivo a pantalla completa. Todo lo que llegó sale en una lista con su foto: la persona elige una, la deja por defecto (se recuerda, con su imagen) y puede tomar capturas. Al terminar, todo queda como estaba.
  */
 public final class PruebaAtras extends Activity {
     private static final String ATRAS = "0", CUATRO = "1", CARPETA = "OrbitaPruebaAtras";
@@ -50,7 +51,12 @@ public final class PruebaAtras extends Activity {
 
     private FrameLayout raiz;
     private ImageView imagen;
-    private TextView estado, buscar, vivo;
+    private TextView estado, buscar, vivo, defecto;
+    private LinearLayout lista;
+    /** La que se toca en la lista; sin ninguna, la que está por defecto. */
+    private volatile int entrada; private volatile String modo, nombre; private volatile byte[] foto; private View marcada;
+    /** Carpeta de las capturas de esta vez. */
+    private File capturas;
     private TextureView pantalla;
     private volatile boolean corre, parar;
     private volatile String motivo;
@@ -62,7 +68,7 @@ public final class PruebaAtras extends Activity {
     private static GradientDrawable caja(int c, int r) { GradientDrawable g = new GradientDrawable(); g.setColor(c); g.setCornerRadius(r); return g; }
     private TextView boton(String s, int c, Runnable r) {
         TextView t = texto(s, 21, 0xFFFFFFFF); t.setGravity(Gravity.CENTER); t.setBackground(caja(c, px(14))); t.setOnClickListener(x -> r.run());
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, px(74)); l.topMargin = px(14); t.setLayoutParams(l); return t;
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, px(66)); l.topMargin = px(12); t.setLayoutParams(l); return t;
     }
 
     @Override protected void onCreate(Bundle b) {
@@ -71,23 +77,70 @@ public final class PruebaAtras extends Activity {
         raiz = new FrameLayout(this); raiz.setBackgroundColor(0xFF000000);
         LinearLayout v = new LinearLayout(this); v.setPadding(px(24), px(20), px(24), px(20));
         LinearLayout i = new LinearLayout(this); i.setOrientation(LinearLayout.VERTICAL);
-        i.addView(texto("Cámara de atrás · RCA amarillo", 26, TEXTO));
+        i.addView(texto("Cámara de atrás · entradas de video", 26, TEXTO));
         FrameLayout m = new FrameLayout(this); m.setBackground(caja(CAJA, px(14))); imagen = new ImageView(this); m.addView(imagen, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout.LayoutParams lm = new LinearLayout.LayoutParams(-1, px(432)); lm.topMargin = px(14); i.addView(m, lm);
         estado = texto("", 19, TENUE); estado.setPadding(0, px(16), 0, 0); i.addView(estado, new LinearLayout.LayoutParams(-1, 0, 1));
         v.addView(i, new LinearLayout.LayoutParams(px(768), -1));
-        LinearLayout d = new LinearLayout(this); d.setOrientation(LinearLayout.VERTICAL); d.setGravity(Gravity.BOTTOM);
+        LinearLayout d = new LinearLayout(this); d.setOrientation(LinearLayout.VERTICAL);
+        ScrollView sc = new ScrollView(this); lista = new LinearLayout(this); lista.setOrientation(LinearLayout.VERTICAL); sc.addView(lista); d.addView(sc, new LinearLayout.LayoutParams(-1, 0, 1));
         buscar = boton("Buscar imagen", AZUL, () -> { if (corre) cortar("La detuviste"); else empezar(this::probar); }); d.addView(buscar);
         vivo = boton("Ver en vivo", VERDE, () -> { if (!corre) empezar(this::enVivo); }); d.addView(vivo);
+        defecto = boton("Dejar por defecto", AZUL, () -> { if (!corre) { dejar(); reposo(); estado.setText(porDefecto() + "\n\nQueda guardada aunque apagues la radio."); } }); d.addView(defecto);
         d.addView(boton("Salir", GRIS, this::finish));
         LinearLayout.LayoutParams ld = new LinearLayout.LayoutParams(0, -1, 1); ld.leftMargin = px(28); v.addView(d, ld);
         raiz.addView(v, new FrameLayout.LayoutParams(-1, -1));
         setContentView(raiz);
-        estado.setText("Conecta la cámara al RCA amarillo y dale corriente. No hace falta el cable de reversa.\n\nToca «Buscar imagen». Si la encuentra pronto, tarda menos de un minuto.");
+        String guia = "Conecta la cámara a una entrada de video y dale corriente. No hace falta el cable de reversa.\n\nToca «Buscar imagen»: revisa las 4 entradas y te dice en cuál está.";
+        if (hayDefecto()) {
+            entrada = p().getInt("entrada", 0); modo = p().getString("modo", ""); nombre = p().getString("nombre", "");
+            Bitmap f = BitmapFactory.decodeFile(fotoDefecto().getPath()); if (f != null) imagen.setImageBitmap(f);
+            guia = porDefecto() + "\n\nToca «Ver en vivo» para verla, o «Buscar imagen» para buscar otra vez.";
+        }
+        estado.setText(guia);
         reposo();
     }
     private SharedPreferences p() { return getSharedPreferences("prueba_atras", MODE_PRIVATE); }
-    private void reposo() { buscar.setText("Buscar imagen"); buscar.setVisibility(View.VISIBLE); vivo.setVisibility(p().contains("modo") ? View.VISIBLE : View.GONE); }
+    private boolean hayDefecto() { return p().getBoolean("defecto", false); }
+    private boolean esDefecto() { return hayDefecto() && p().getInt("entrada", -1) == entrada && p().getString("modo", "").equals(modo); }
+    private File fotoDefecto() { return new File(getFilesDir(), "atras_defecto.jpg"); }
+    private String porDefecto() { return "★  POR DEFECTO: entrada " + p().getInt("entrada", 0) + " · " + p().getString("nombre", ""); }
+    private void dejar() {
+        p().edit().putInt("entrada", entrada).putString("modo", modo).putString("nombre", nombre).putBoolean("defecto", true).commit();
+        if (foto != null) try { Almacen.escribir(fotoDefecto(), foto); } catch (java.io.IOException e) { Registro.falla("foto de la cámara por defecto", e); } else fotoDefecto().delete();
+        Registro.anotar("cámara de atrás por defecto: entrada " + entrada + " · " + modo);
+    }
+    private void reposo() {
+        buscar.setText("Buscar imagen");
+        vivo.setVisibility(modo == null ? View.GONE : View.VISIBLE); vivo.setText("Ver en vivo · entrada " + entrada);
+        defecto.setVisibility(modo == null ? View.GONE : View.VISIBLE); defecto.setText(esDefecto() ? "★ Entrada " + entrada + " por defecto" : "Dejar entrada " + entrada + " por defecto"); defecto.setBackground(caja(esDefecto() ? GRIS : AZUL, px(14)));
+    }
+    private void elegir(PruebaCamara.Resultado x, View f) {
+        entrada = x.entrada; modo = x.modo; nombre = x.nombre; foto = x.jpg;
+        if (marcada != null) marcada.setBackground(caja(CAJA, px(12)));
+        marcada = f; f.setBackground(caja(0xFF1B4F80, px(12)));
+        imagen.setImageBitmap(BitmapFactory.decodeByteArray(x.jpg, 0, x.jpg.length));
+    }
+    /** Una fila por cada entrada que mandó algo, aunque la app dude: la persona ve la foto y decide. Las que se ven, primero. */
+    private void agregar(PruebaCamara.Resultado x, Bitmap b) {
+        LinearLayout f = new LinearLayout(this); f.setGravity(Gravity.CENTER_VERTICAL); f.setBackground(caja(CAJA, px(12))); f.setPadding(px(8), px(8), px(8), px(8));
+        ImageView v = new ImageView(this); v.setImageBitmap(b); f.addView(v, new LinearLayout.LayoutParams(px(142), px(80)));
+        TextView t = texto("Entrada " + x.entrada + "\n" + x.nombre + "\n" + (x.seVe() ? "✓ Hay imagen" : "No se distingue"), 17, x.seVe() ? TEXTO : TENUE); t.setPadding(px(14), 0, 0, 0); f.addView(t);
+        f.setOnClickListener(q -> { if (corre) return; elegir(x, f); reposo(); estado.setText("Elegiste la entrada " + x.entrada + " · " + x.nombre + ".\n\nMírala en vivo, o déjala por defecto."); });
+        f.setTag(x);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, -2); l.bottomMargin = px(10);
+        int donde = lista.getChildCount();
+        if (x.seVe()) for (donde = 0; donde < lista.getChildCount() && ((PruebaCamara.Resultado) lista.getChildAt(donde).getTag()).seVe(); ) donde++;
+        lista.addView(f, donde, l);
+    }
+
+    /** En el USB; si no hay, en la memoria de la radio. */
+    private File carpeta() {
+        File d = Informe.carpeta(getApplicationContext(), CARPETA);
+        if (d == null) { d = new File(getExternalFilesDir(null), CARPETA + "/" + Almacen.ahora("yyyy-MM-dd_HH-mm-ss")); if (!d.mkdirs() && !d.isDirectory()) return null; }
+        return d;
+    }
+    private static String donde(File d) { return d.getPath().contains("/emulated/") ? "la memoria de la radio (no hay USB)" : "el USB, en " + CARPETA + "/" + d.getName(); }
 
     @Override public void onWindowFocusChanged(boolean si) {
         super.onWindowFocusChanged(si);
@@ -110,7 +163,7 @@ public final class PruebaAtras extends Activity {
         if (no != null) { estado.setText(no + ". La prueba solo se hace con el carro quieto."); return; }
         if (checkSelfPermission("android.permission.CAMERA") != android.content.pm.PackageManager.PERMISSION_GRANTED) { requestPermissions(new String[]{"android.permission.CAMERA"}, 1); return; }
         corre = true; parar = false; motivo = null;
-        buscar.setText("Detener"); vivo.setVisibility(View.GONE); estado.setTextColor(TEXTO);
+        buscar.setText("Detener"); vivo.setVisibility(View.GONE); defecto.setVisibility(View.GONE); estado.setTextColor(TEXTO);
         new Thread(() -> {
             hilo = new HandlerThread("prueba-atras2"); hilo.start(); h = new Handler(hilo.getLooper());
             Servicio.prestar(true);
@@ -128,10 +181,10 @@ public final class PruebaAtras extends Activity {
     private String probar() {
         Context c = getApplicationContext();
         StringBuilder t = new StringBuilder("Cámara de atrás (RCA amarillo, cámara 0) · Órbita ").append(Act.currentVersion(c)).append("\n").append(Almacen.ahora("yyyy-MM-dd HH:mm:ss")).append("\nAntes de empezar: ").append(actual()).append("\n\n");
-        File d = Informe.carpeta(c, CARPETA);
+        File d = carpeta();
         PruebaCamara.Resultado mejor = null;
         boolean deja = true, senal = false; int cuadros = 0, n = 0; String falla = null;
-        runOnUiThread(() -> imagen.setImageBitmap(null));
+        runOnUiThread(() -> { imagen.setImageBitmap(null); lista.removeAllViews(); marcada = null; });
         // un modo en las cuatro entradas; solo si ninguna da imagen se pasa al siguiente
         for (int k = 0; k < MODOS.length && mejor == null && deja && !parar; k++) for (int e = 0; e < 4 && !parar; e++) {
             PruebaCamara.Resultado x = new PruebaCamara.Resultado(); x.entrada = e; x.modo = MODOS[k][0]; x.nombre = MODOS[k][1];
@@ -142,13 +195,13 @@ public final class PruebaAtras extends Activity {
             cuadros += x.cuadros; senal |= "true".equals(x.senal);
             t.append(String.format(Locale.US, "Entrada %d · %-16s · %s · cuadros %d · señal %s · luz %.0f · contraste %.0f · parecido %.2f%s\n", e, x.modo, x.seVe() ? "SE VE" : x.cuadros > 0 ? "no se ve" : "nada  ", x.cuadros, x.senal.isEmpty() ? "?" : x.senal, x.luz, x.contraste, x.parecido, x.falla == null ? "" : " · " + x.falla));
             if (x.jpg != null && d != null) try { Almacen.escribir(new File(d, "entrada" + e + "_" + x.modo + (x.seVe() ? "_SE_VE" : "") + ".jpg"), x.jpg); } catch (Exception q) { d = null; }
+            if (x.jpg != null) { BitmapFactory.Options o = new BitmapFactory.Options(); o.inSampleSize = 8; Bitmap m = BitmapFactory.decodeByteArray(x.jpg, 0, x.jpg.length, o); runOnUiThread(() -> agregar(x, m)); }
             if (x.seVe() && (mejor == null || x.contraste > mejor.contraste)) mejor = x;
         }
         String juntas = null;
+        if (mejor != null) { final PruebaCamara.Resultado x = mejor; runOnUiThread(() -> { for (int i = 0; i < lista.getChildCount(); i++) if (lista.getChildAt(i).getTag() == x) elegir(x, lista.getChildAt(i)); }); }
         if (mejor != null && !parar) {
-            p().edit().putInt("entrada", mejor.entrada).putString("modo", mejor.modo).putString("nombre", mejor.nombre).apply();
-            final byte[] j = mejor.jpg; runOnUiThread(() -> imagen.setImageBitmap(BitmapFactory.decodeByteArray(j, 0, j.length)));
-            decir("¡Hay imagen! Ahora se prueba a la vez que las cuatro del 360…");
+            decir("✓  HAY IMAGEN en la entrada " + mejor.entrada + "\nAhora se prueba a la vez que las cuatro del 360…");
             juntas = aLaVez(mejor, t);
         }
         t.append(motivo == null ? "" : "\nSe cortó: " + motivo + "\n");
@@ -156,12 +209,12 @@ public final class PruebaAtras extends Activity {
         if (d != null) try { Almacen.escribir(new File(d, "resultado.txt"), t.toString().getBytes("UTF-8")); guardado = true; } catch (Exception q) { Registro.falla("resultado de la cámara de atrás", q); }
         Registro.anotar("cámara de atrás, resultado:\n" + t);
         String s = !deja ? "La radio no dejó cambiar el modo de esta entrada. No se pudo probar."
-                : mejor != null ? "✓  HAY IMAGEN · entrada " + mejor.entrada + " · " + mejor.nombre + (juntas == null ? "" : "\n" + juntas) + "\nToca «Ver en vivo» para verla a pantalla completa."
+                : mejor != null ? "✓  HAY IMAGEN EN LA ENTRADA " + mejor.entrada + " · " + mejor.nombre + (juntas == null ? "" : "\n" + juntas) + "\nSi no es esa, toca otra de la lista. Después, «Dejar por defecto»."
                 : motivo != null ? motivo + ". La prueba quedó a medias."
                 : senal ? "La radio notó una señal, pero ninguna imagen se entendió. Revisa la tierra y que el video esté en el centro del RCA."
-                : cuadros > 0 ? "La entrada abre, pero no llega imagen. Revisa la corriente de la cámara y prueba el otro hilo de video."
+                : cuadros > 0 ? "Las entradas abren, pero no distingo ninguna imagen. Mira las fotos de la lista: si alguna es tu cámara, tócala. Si no, revisa que le lleguen 5 V."
                 : "La entrada no dio nada" + (falla == null ? "." : ": " + falla + ".");
-        return s + "\n\n" + (guardado ? "Guardado en el USB: " + CARPETA + "/" + d.getName() : "No había USB: las fotos no se guardaron.");
+        return s + "\n\n" + (guardado ? "Fotos guardadas en " + donde(d) + "." : "Las fotos no se pudieron guardar.");
     }
 
     /** Las cuatro primero solas y después las dos cámaras juntas: se cuentan los cuadros de cada una. */
@@ -203,7 +256,7 @@ public final class PruebaAtras extends Activity {
 
     // ======================= en vivo =======================
     private String enVivo() {
-        String modo = p().getString("modo", MODOS[0][0]); int e = p().getInt("entrada", 0);
+        final String modo = this.modo; final int e = entrada;
         if (!poner("" + e, modo)) return "La radio no dejó cambiar el modo de esta entrada.";
         CompletableFuture<SurfaceTexture> lista = new CompletableFuture<>();
         runOnUiThread(() -> {
@@ -215,21 +268,52 @@ public final class PruebaAtras extends Activity {
                 @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture s) { return false; }   // la suelta quien la usa, después de cerrar la cámara
                 @Override public void onSurfaceTextureUpdated(SurfaceTexture s) { derecha(s); }
             });
-            pantalla.setOnClickListener(x -> cortar("toque"));
             int w = raiz.getWidth(); raiz.addView(pantalla, new FrameLayout.LayoutParams(w, w * 9 / 16, Gravity.CENTER));
             for (int i = 0; i < raiz.getChildCount() - 1; i++) raiz.getChildAt(i).setVisibility(View.INVISIBLE);
+            barra = new LinearLayout(this); barra.setGravity(Gravity.CENTER_VERTICAL); barra.setBackground(caja(0xB0101418, px(16))); barra.setPadding(px(20), px(10), px(12), px(10));
+            aviso = texto((esDefecto() ? "★  " : "") + "Entrada " + e + " · " + nombre, 20, 0xFFFFFFFF); barra.addView(aviso, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView cap = boton("Tomar captura", AZUL, this::capturar), def = boton("Dejar por defecto", VERDE, null), no = boton("Cerrar", GRIS, () -> cortar("toque"));
+            def.setOnClickListener(x -> { Bitmap b = pantalla == null ? null : tomar(); if (b != null) foto = jpg(b); dejar(); aviso.setText("★  Entrada " + e + " guardada por defecto"); def.setVisibility(View.GONE); });
+            def.setVisibility(esDefecto() ? View.GONE : View.VISIBLE);
+            for (TextView x : new TextView[]{cap, def, no}) { LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(px(x == no ? 120 : 210), px(64)); l.leftMargin = px(12); x.setLayoutParams(l); barra.addView(x); }
+            FrameLayout.LayoutParams lb = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM); lb.setMargins(px(20), 0, px(20), px(16)); raiz.addView(barra, lb);
         });
         Toma a = null; SurfaceTexture st = null; String fin;
         try {
             st = lista.get(3, TimeUnit.SECONDS); st.setDefaultBufferSize(ancho(modo), alto(modo));
             a = new Toma(ATRAS, new Surface(st));
             while (esperar(200)) if (a.perdida) throw new IllegalStateException("otra app se llevó la cámara");
-            fin = "toque".equals(motivo) ? "Toca «Ver en vivo» para verla otra vez." : motivo + ".";
+            fin = "toque".equals(motivo) ? (hayDefecto() ? porDefecto() : "Entrada " + e + " · " + nombre + "\nTodavía no la dejaste por defecto.") + (capturas == null ? "" : "\n\nCapturas guardadas en " + donde(capturas) + ".") : motivo + ".";
         } catch (Exception q) { Registro.falla("cámara de atrás en vivo", q); fin = "No se pudo ver en vivo: " + (q.getMessage() == null ? q : q.getMessage()); }
         if (a != null) a.cerrar();
         if (st != null) st.release();
-        runOnUiThread(() -> { raiz.removeView(pantalla); pantalla = null; for (int i = 0; i < raiz.getChildCount(); i++) raiz.getChildAt(i).setVisibility(View.VISIBLE); });
+        runOnUiThread(() -> { raiz.removeView(pantalla); raiz.removeView(barra); pantalla = null; for (int i = 0; i < raiz.getChildCount(); i++) raiz.getChildAt(i).setVisibility(View.VISIBLE); });
         return fin;
+    }
+
+    private LinearLayout barra; private TextView aviso;
+    private static byte[] jpg(Bitmap b) { java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.JPEG, 92, o); return o.toByteArray(); }
+    /** La captura de Android no trae deshecho el giro: se deshace también aquí. */
+    private Bitmap tomar() {
+        Bitmap b = pantalla.getBitmap(ancho(modo), alto(modo)); if (b == null) return null;
+        Bitmap r = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
+        new android.graphics.Canvas(r).drawBitmap(b, deshacer(b.getWidth(), b.getHeight()), new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+        b.recycle(); return r;
+    }
+    private void capturar() {
+        Bitmap b = pantalla == null ? null : tomar();
+        if (b == null) { aviso.setText("No se pudo tomar la captura"); return; }
+        aviso.setText("Guardando…");
+        final int e = entrada; final String m = modo;
+        new Thread(() -> {
+            String r;
+            try {
+                if (capturas == null || !capturas.isDirectory()) capturas = carpeta();
+                Almacen.escribir(new File(capturas, "captura_" + Almacen.ahora("HH-mm-ss") + "_entrada" + e + "_" + m + ".jpg"), jpg(b));
+                r = "✓  Captura guardada en " + (donde(capturas).startsWith("el USB") ? "el USB" : "la radio");
+            } catch (Exception q) { Registro.falla("captura de la cámara de atrás", q); capturas = null; r = "No se pudo guardar la captura"; }
+            final String z = r; runOnUiThread(() -> aviso.setText(z));
+        }, "captura-atras").start();
     }
 
     private final float[] giro = new float[16], puesto = new float[16];
@@ -239,10 +323,12 @@ public final class PruebaAtras extends Activity {
         s.getTransformMatrix(giro);
         if (java.util.Arrays.equals(giro, puesto)) return;
         System.arraycopy(giro, 0, puesto, 0, 16);
-        float w = pantalla.getWidth(), a = pantalla.getHeight(); float[] g = giro;
-        android.graphics.Matrix m = new android.graphics.Matrix();
+        pantalla.setTransform(deshacer(pantalla.getWidth(), pantalla.getHeight())); pantalla.invalidate();
+    }
+    private android.graphics.Matrix deshacer(float w, float a) {
+        float[] g = puesto; android.graphics.Matrix m = new android.graphics.Matrix();
         m.setValues(new float[]{g[0], -g[4] * w / a, w * (g[4] + g[12]), g[1] * a / w, -g[5], a * (g[5] + g[13]), 0, 0, 1});
-        pantalla.setTransform(m); pantalla.invalidate();
+        return m;
     }
 
     // ======================= una cámara abierta =======================
