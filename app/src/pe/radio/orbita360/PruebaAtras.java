@@ -106,7 +106,7 @@ public final class PruebaAtras extends Activity {
     private File fotoDefecto() { return new File(getFilesDir(), "atras_defecto.jpg"); }
     private String porDefecto() { return "★  POR DEFECTO: entrada " + p().getInt("entrada", 0) + " · " + p().getString("nombre", ""); }
     private void dejar() {
-        p().edit().putInt("entrada", entrada).putString("modo", modo).putString("nombre", nombre).putBoolean("defecto", true).remove("recorte_x").remove("recorte_ancho").remove("recorte_de").commit();
+        p().edit().putInt("entrada", entrada).putString("modo", modo).putString("nombre", nombre).putBoolean("defecto", true).commit();
         if (foto != null) try { Almacen.escribir(fotoDefecto(), foto); } catch (java.io.IOException e) { Registro.falla("foto de la cámara por defecto", e); } else fotoDefecto().delete();
         Registro.anotar("cámara de atrás por defecto: entrada " + entrada + " · " + modo);
     }

@@ -26,7 +26,7 @@ import java.util.Locale;
 
 /**
  * «Cam»: la cámara aparte de las cuatro del 360 (chip TP9950, cámara 0 de Android). Se abre solo si la persona la permitió, y mientras se graba o se ve.
- * La entrada y el modo son los que se dejaron por defecto en {@link PruebaAtras}. Graba con el mismo {@link Grabador} del 360, sin los bordes negros del ojo de pez ({@link #medir}).
+ * La entrada y el modo son los que se dejaron por defecto en {@link PruebaAtras}. Graba con el mismo {@link Grabador} del 360, en cuadrado, sin los bordes negros del ojo de pez ({@link Recorte}).
  * El 360 manda: si al tenerla abierta las cuatro dejan de llegar, se suelta, se apaga y queda anotado ({@link #vigilar}).
  */
 final class CamAparte {
@@ -65,8 +65,6 @@ final class CamAparte {
         if (!p.getBoolean("defecto", false)) p.edit().putInt("entrada", 2).putString("modo", "1080p_25fps").putString("nombre", "AHD 1080p a 25").putBoolean("defecto", true).commit();
         return p;
     }
-    /** Qué parte de la imagen se usa: desde qué columna y cuántas. Sin medir todavía, entera. */
-    static int[] recorte(SharedPreferences p, int ancho) { int a = p.getInt("recorte_ancho", 0), de = p.getInt("recorte_de", 0); return a > 0 && de > 0 ? new int[]{p.getInt("recorte_x", 0) * ancho / de & ~1, a * ancho / de & ~1} : new int[]{0, ancho}; }
     private void cambio() { Runnable r = alCambiar; if (r != null) s.ui.post(r); }
 
     // ======================= cuándo se abre =======================
@@ -198,42 +196,21 @@ final class CamAparte {
             if (!viva) { viva = true; error = null; fallas = 0; cuadros = 0; cuenta = t; Registro.anotar("Cam · con imagen a los " + (t - abrio) + " ms · " + i.getWidth() + "×" + i.getHeight() + " · bytes por fila " + i.getPlanes()[0].getRowStride() + "/" + i.getPlanes()[1].getRowStride()); cambio(); }
             if (++cuadros > 0 && t - cuenta > 60000) { Registro.anotar(String.format(Locale.US, "Cam · %.1f cuadros por segundo%s", cuadros * 1000f / (t - cuenta), s.camaraViva ? " · el 360 también está abierto" : "")); cuadros = 0; cuenta = t; }
             Image.Plane[] q = i.getPlanes();
-            if (cuadros % 10 == 5) medir(i);
-            int[] r = recorte(p, i.getWidth());
+            int[] r = Recorte.cuadrado(i.getWidth(), i.getHeight());
+            if (!mostrada && cuadros == 75) guardarMuestra(i, r);
             grabador.recortar(r[0], r[1]);
             grabador.cuadro(q[0].getBuffer(), q[0].getRowStride(), q[1].getBuffer(), q[2].getBuffer(), q[1].getRowStride(), q[1].getPixelStride(), i.getWidth(), i.getHeight(), i.getTimestamp() / 1000);
         } catch (RuntimeException e) { Registro.falla("cuadro de Cam", e); }
     }
 
     // ======================= sin los bordes negros =======================
-    private int[] luz; private int vistos, oscuros;
-    /**
-     * El ojo de pez deja negro a los lados. Se mira la mayor luz de cada columna durante varios cuadros y {@link Recorte} dice qué parte es imagen. Con poca luz no se decide.
-     * Se sigue mirando siempre: si con más luz aparece imagen más afuera, el recorte se agranda (nunca se achica). Cada cambio queda anotado, con una foto entera y otra recortada para revisarlo.
-     */
-    private void medir(Image i) {
-        int w = i.getWidth(), al = i.getHeight(), n = w / 8, f = i.getPlanes()[0].getRowStride();
-        ByteBuffer y = i.getPlanes()[0].getBuffer();
-        if (luz == null || luz.length != n) { luz = new int[n]; vistos = 0; }
-        int[] hoy = new int[n];
-        for (int x = 0; x < n; x++) {
-            int claros = 0, total = 0;
-            for (int j = al / 10; j < al * 9 / 10; j += 12) { total++; if ((y.get(j * f + x * 8 + 4) & 255) > Recorte.CLARO) claros++; }
-            hoy[x] = claros * 100 / total;
-        }
-        if (Recorte.conLuz(hoy) < 15) { if (oscuros++ % 200 == 0) Registro.anotar("Cam · recorte: hay poca luz, no se mide (columnas con luz: " + Recorte.conLuz(hoy) + " %)"); return; }
-        for (int x = 0; x < n; x++) luz[x] = Math.max(luz[x], hoy[x]);
-        if (++vistos < 12) return;
-        vistos = 0;
-        int[] r = Recorte.decidir(luz, w, al); final int de = r[0], va = r[1];
-        if (p.getInt("recorte_de", 0) == w && va <= p.getInt("recorte_ancho", 0)) return;
-        StringBuilder t = new StringBuilder("Cam · recorte: de ").append(w).append("×").append(al).append(" quedan ").append(va).append("×").append(al).append(" desde la columna ").append(de).append(" · columnas con luz, en % de su alto, cada ").append(w / 24).append(":");
-        for (int k = 0; k < 24; k++) t.append(' ').append(luz[k * n / 24]);
-        Registro.anotar(t.toString());
-        p.edit().putInt("recorte_x", de).putInt("recorte_ancho", va).putInt("recorte_de", w).commit();
-        YuvImage q = PruebaCamara.copiar(i);
-        new Thread(() -> muestra(q, de, va, t.toString()), "cam-muestra").start();
-        cambio();
+    private boolean mostrada;
+    /** Una vez por encendido, con la cámara ya asentada: una foto entera y otra recortada, para revisarlas en la computadora. */
+    private void guardarMuestra(Image i, int[] r) {
+        mostrada = true;
+        YuvImage q = PruebaCamara.copiar(i); String t = "Cam · recorte: de " + i.getWidth() + "×" + i.getHeight() + " quedan " + r[1] + "×" + i.getHeight() + " desde la columna " + r[0];
+        Registro.anotar(t);
+        new Thread(() -> muestra(q, r[0], r[1], t), "cam-muestra").start();
     }
     private void muestra(YuvImage q, int x0, int aw, String t) {
         File d = Informe.carpeta(c, CARPETA);

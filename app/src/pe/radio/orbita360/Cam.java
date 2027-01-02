@@ -126,7 +126,7 @@ public final class Cam extends Activity {
     private final Giro giro = new Giro();
     /** El recorte llena el marco: la imagen entera es más grande y lo que sobra queda fuera. */
     private FrameLayout.LayoutParams medida() {
-        int w = anchoImagen(), al = w * 9 / 16; int[] r = CamAparte.recorte(CamAparte.elegida(this), w);
+        int w = anchoImagen(), al = w * 9 / 16; int[] r = Recorte.cuadrado(w, al);
         float e = Math.min(marco.getWidth() / (float) r[1], marco.getHeight() / (float) al);
         FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(Math.round(w * e), Math.round(al * e));
         l.leftMargin = Math.round((marco.getWidth() - r[1] * e) / 2 - r[0] * e); l.topMargin = Math.round((marco.getHeight() - al * e) / 2);

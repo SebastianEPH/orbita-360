@@ -1,20 +1,13 @@
 package pe.radio.orbita360;
 
-/** Dónde termina la imagen del ojo de pez y empieza el negro de los lados. Sin nada de Android: se prueba con pruebas/recorte.sh. */
+/** La imagen cuadrada de Cam (pedido del dueño). El ojo de pez deja negro a los lados: se toma el cuadrado del centro del lente, todo el alto. Sin nada de Android: pruebas/recorte.sh. */
 final class Recorte {
-    /** Un punto con más luz que esto es imagen; el negro de la cámara llega hasta unos 30, y un reflejo del sol en el lente, a unos 60. */
-    static final int CLARO = 75;
+    /** El círculo no está justo al medio: en la imagen de 1920 va de la columna 250 a la 1610, o sea 30 a la izquierda (foto real de la entrada 2, 17-11-2026). */
+    private static final int CORRIDO = 30;
     private Recorte() { }
-    /**
-     * `luz`: qué parte de cada columna (una cada 8 puntos) tiene luz, en %. Devuelve desde qué columna y cuántas: nunca menos que un cuadrado, en múltiplos de 16 como pide el codificador.
-     * El lente está centrado: manda el lado donde la imagen llega más lejos del centro y el otro se corta igual. Así un lado oscuro de la escena no se toma por borde.
-     */
-    static int[] decidir(int[] luz, int w, int al) {
-        int n = luz.length, medio = Math.min(w, al) / 2;
-        for (int x = 0; x < n; x++) if (luz[x] >= 4) medio = Math.max(medio, Math.max(w / 2 - x * 8, (x + 1) * 8 - w / 2));
-        int aw = Math.min(w, (medio * 2 + 15) / 16 * 16);
-        return new int[]{(w - aw) / 2 & ~1, aw};
+    /** Desde qué columna y cuántas. El ancho va en múltiplos de 16, como pide el codificador: 1088 × 1080, a la vista un cuadrado. */
+    static int[] cuadrado(int w, int al) {
+        int aw = Math.min(w, (al + 15) / 16 * 16);
+        return new int[]{Math.max(0, Math.min(w - aw, (w - aw) / 2 - CORRIDO * w / 1920)) & ~1, aw};
     }
-    /** Cuántas columnas tienen luz, en %: con muy pocas es de noche y no se decide nada. */
-    static int conLuz(int[] luz) { int k = 0; for (int x : luz) if (x >= 4) k++; return k * 100 / luz.length; }
 }
