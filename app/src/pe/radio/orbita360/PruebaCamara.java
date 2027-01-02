@@ -142,8 +142,25 @@ public final class PruebaCamara extends Activity {
 
     // ======================= las cuatro de 1080p juntas, con el driver de prueba =======================
     /** Nombre, tamaño de las cuatro apiladas y registros del chip (ver config-360-rav4/driver1080/gancho.c). Primero enteras; después, recortadas al máximo que declara el procesador (3504 de alto). */
-    private static final String[][] VARIANTES = {{"Enteras, A", "1920x4320", "-"}, {"Enteras, B", "1920x4320", "35=e0,21=10"}, {"Enteras, C", "1920x4320", "35=94,21=11"},
-            {"Recortadas, A", "1920x3504", "35=cc,21=0d,v18=8f,v19=6c,v1a=37"}, {"Recortadas, B", "1920x3504", "35=b0,21=0d,v18=8f,v19=6c,v1a=37"}};
+    /**
+     * Recortes de altura a ciegas: el captador de la radio solo acepta hasta 3504 de alto y las 4 enteras miden 4320. No tenemos la hoja de datos del chip, así que se prueban muchos valores del registro que parece fijar las
+     * líneas activas por cámara (0x16 del decodificador; la hipótesis es 0xf0 ≈ 1080 líneas). Para cada valor se declara el alto que tocaría (4 × líneas). El que entregue las 4 cámaras es el bueno. Los registros se afinan luego con la hoja de datos.
+     */
+    private static String[][] variantes() {
+        java.util.List<String[]> l = new java.util.ArrayList<>();
+        l.add(new String[]{"Enteras 4320 (control)", "1920x4320", "-"});
+        int[] v16 = {0xc4, 0xc0, 0xbe, 0xbc, 0xb8, 0xb4, 0xb0, 0xac, 0xa8, 0xa0, 0x98, 0x90};   // de ~3528 a ~2880 de alto total
+        for (int v : v16) {
+            int lineas = Math.round(1080f * v / 0xf0), alto = (lineas * 4) & ~0xf;   // múltiplo de 16
+            if (alto > 3504) alto = 3504;
+            l.add(new String[]{"0x16=" + Integer.toHexString(v) + " (" + alto + ")", "1920x" + alto, "16=" + Integer.toHexString(v)});
+        }
+        // por si el alto se fija en la página MIPI (0x21/0x35) y no en el decodificador
+        l.add(new String[]{"MIPI 35=cc (3456)", "1920x3456", "35=cc,21=0d"});
+        l.add(new String[]{"MIPI 35=c0 (3456)", "1920x3456", "35=c0,21=0c"});
+        l.add(new String[]{"Decod 1d (3456)", "1920x3456", "v1c=07,v1d=20"});
+        return l.toArray(new String[0][]);
+    }
     private static final String DRIVER = "sys.orbita.driver";
 
     private void empezarCuatro() {
@@ -191,6 +208,7 @@ public final class PruebaCamara extends Activity {
     }
 
     private void probarCuatro() {
+        String[][] VARIANTES = variantes();
         Context c = getApplicationContext();
         StringBuilder t = new StringBuilder("Las cuatro cámaras de 1080p juntas · Órbita ").append(Act.currentVersion(c)).append("\n").append(Almacen.ahora("yyyy-MM-dd HH:mm:ss")).append("\nAntes de empezar: ").append(ModoSensor.actual()).append("\n\n");
         hilo = new HandlerThread("prueba-camara2"); hilo.start(); h = new Handler(hilo.getLooper());
